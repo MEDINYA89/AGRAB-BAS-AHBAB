@@ -95,7 +95,7 @@ function toLatinDigits(str) {
   return str.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
 }
 
-function containsProfanity(text, extraWords = []) {
+function findMatchedProfanity(text, extraWords = []) {
   const norm = normalizeArabic(text);
   const compact = compactNormalized(text);
 
@@ -103,7 +103,7 @@ function containsProfanity(text, extraWords = []) {
     ? extraWords
         .filter((w) => typeof w === 'string' && w.trim().length >= 2)
         .map((w) => ({
-          raw: w,
+          raw: w.trim(),
           norm: normalizeArabic(w),
           compact: compactNormalized(w)
         }))
@@ -118,20 +118,24 @@ function containsProfanity(text, extraWords = []) {
     if (term.norm.length <= 4) {
       const words = norm.split(/[\s.,!؟?،:;()"'\-_]+/).filter(Boolean);
       if (words.includes(term.norm)) {
-        return true;
+        return term.raw;
       }
       // فحص الكلمات المفصولة بنقاط مثل س.ك.س
       const spacedPattern = term.compact.split('').join('[\\s._\\-*•]+');
       if (new RegExp(`(?:^|\\s)${spacedPattern}(?:\\s|$)`, 'i').test(norm)) {
-        return true;
+        return term.raw;
       }
     } else {
       if (norm.includes(term.norm) || compact.includes(term.compact)) {
-        return true;
+        return term.raw;
       }
     }
   }
-  return false;
+  return null;
+}
+
+function containsProfanity(text, extraWords = []) {
+  return Boolean(findMatchedProfanity(text, extraWords));
 }
 
 /**
@@ -162,12 +166,16 @@ function inspectAndSanitizeMessage(rawText, options = {}) {
   }
 
   // 1. فحص الكلمات المسيئة والمحتوى غير اللائق
-  if (profanityFilter && containsProfanity(text, customBannedWords)) {
-    return {
-      allowed: false,
-      violationType: 'profanity_blocked',
-      blockedReason: '🛡️ تم حجب الرسالة لاحتوائها على عبارات مخالفة لسياسة الاحترام.'
-    };
+  if (profanityFilter) {
+    const matchedWord = findMatchedProfanity(text, customBannedWords);
+    if (matchedWord) {
+      return {
+        allowed: false,
+        violationType: 'profanity_blocked',
+        matchedWord,
+        blockedReason: '🛡️ تم حجب الرسالة لاحتوائها على عبارات مخالفة لسياسة الاحترام.'
+      };
+    }
   }
 
   const warnings = [];
@@ -234,6 +242,7 @@ function inspectAndSanitizeMessage(rawText, options = {}) {
 module.exports = {
   normalizeArabic,
   compactNormalized,
+  findMatchedProfanity,
   containsProfanity,
   inspectAndSanitizeMessage
 };

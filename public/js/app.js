@@ -51,6 +51,8 @@
     turnstileVerified: true,
     maintenanceMode: false,
     maintenanceMessage: '',
+    selectedReportReason: 'profanity',
+    pendingPublicReportTarget: null,
     liveStats: { online: 0, waiting: 0, activeRooms: 0, publicRoomCount: 0 },
     typingTimer: null,
     waitingHintTimer: null,
@@ -133,6 +135,7 @@
     pubRecCancelBtn: document.getElementById('pubRecCancelBtn'),
 
     reportModal: document.getElementById('reportModal'),
+    reportReasonsGrid: document.getElementById('reportReasonsGrid'),
     confirmReportBtn: document.getElementById('confirmReportBtn'),
     cancelReportBtn: document.getElementById('cancelReportBtn'),
     dismissReportBtn: document.getElementById('dismissReportBtn'),
@@ -364,9 +367,7 @@
       repBtn.textContent = '🚩';
       repBtn.addEventListener('click', () => {
         if (!socket) return;
-        socket.emit('public_report_user', msg.senderSessionId, (res) => {
-          showToast((res && (res.text || res.error)) || 'تم تسجيل البلاغ.');
-        });
+        openReportModal(msg.senderSessionId);
       });
       meta.appendChild(repBtn);
     }
@@ -885,12 +886,34 @@
     socket.emit('skip');
   });
 
+  function setReportReason(reason) {
+    state.selectedReportReason = reason || 'profanity';
+    if (!dom.reportReasonsGrid) return;
+    dom.reportReasonsGrid.querySelectorAll('.report-reason-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.reason === state.selectedReportReason);
+    });
+  }
+
+  function openReportModal(publicTargetSessionId = null) {
+    state.pendingPublicReportTarget = publicTargetSessionId || null;
+    setReportReason('profanity');
+    dom.reportModal.classList.remove('hidden');
+  }
+
   function closeReportModal() {
+    state.pendingPublicReportTarget = null;
     dom.reportModal.classList.add('hidden');
   }
+
+  if (dom.reportReasonsGrid) {
+    dom.reportReasonsGrid.querySelectorAll('.report-reason-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setReportReason(btn.dataset.reason));
+    });
+  }
+
   dom.reportBtn.addEventListener('click', () => {
     if (!state.isConnectedToPartner) return;
-    dom.reportModal.classList.remove('hidden');
+    openReportModal(null);
   });
   dom.cancelReportBtn.addEventListener('click', closeReportModal);
   dom.dismissReportBtn.addEventListener('click', closeReportModal);
@@ -898,8 +921,17 @@
     if (e.target === dom.reportModal) closeReportModal();
   });
   dom.confirmReportBtn.addEventListener('click', () => {
+    const reason = state.selectedReportReason || 'profanity';
+    const pubTarget = state.pendingPublicReportTarget;
     closeReportModal();
-    if (socket) socket.emit('report');
+    if (!socket) return;
+    if (pubTarget) {
+      socket.emit('public_report_user', { targetSessionId: pubTarget, reason }, (res) => {
+        showToast((res && (res.text || res.error)) || 'تم تسجيل البلاغ.');
+      });
+    } else {
+      socket.emit('report', { reason });
+    }
   });
 
   document.addEventListener('keydown', (e) => {

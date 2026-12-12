@@ -2311,3 +2311,35 @@ select {
   font-size: 0.74rem;
   color: #64748b;
 }
+
+/* ================= أزرار اختيار سبب البلاغ ================= */
+.report-reasons-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+.report-reason-btn {
+  width: 100%;
+  text-align: right;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+.report-reason-btn:hover {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(244, 63, 94, 0.12);
+}
+.report-reason-btn.active {
+  border-color: #fb7185;
+  background: rgba(244, 63, 94, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25);
+}

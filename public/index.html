@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=4.4" />
+  <link rel="stylesheet" href="/css/style.css?v=4.5" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -295,8 +295,15 @@
         <button id="cancelReportBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
       </div>
       <p class="modal-desc">
-        هل تريد إنهاء المحادثة والإبلاغ عن هذا المستخدم؟ لن يتم ربطك به مجدداً، وتؤدي البلاغات المتكررة لتقييد جلسته تلقائياً.
+        اختر سبب البلاغ حتى تتمكن الإدارة من معالجة المشكلة بدقة. لن يتم ربطك بهذا المستخدم مجدداً.
       </p>
+      <div id="reportReasonsGrid" class="report-reasons-grid" role="radiogroup" aria-label="سبب البلاغ">
+        <button type="button" class="report-reason-btn active" data-reason="profanity">🤬 ألفاظ غير لائقة / إساءة</button>
+        <button type="button" class="report-reason-btn" data-reason="harassment">🚨 تحرش أو محتوى إباحي</button>
+        <button type="button" class="report-reason-btn" data-reason="spam">📢 إزعاج أو سبام / روابط</button>
+        <button type="button" class="report-reason-btn" data-reason="scam">🎭 انتحال أو احتيال</button>
+        <button type="button" class="report-reason-btn" data-reason="other">⚠️ مخالفة أخرى</button>
+      </div>
       <div class="modal-actions">
         <button id="confirmReportBtn" type="button" class="ctrl-btn ctrl-danger">تأكيد الإبلاغ والحظر</button>
         <button id="dismissReportBtn" type="button" class="ctrl-btn ctrl-ghost">إلغاء</button>
@@ -308,6 +315,6 @@
   <script src="/js/audio.js?v=4.4"></script>
   <script src="/js/gamesUI.js?v=4.4"></script>
   <script src="/js/mediaTools.js?v=4.4"></script>
-  <script src="/js/app.js?v=4.4"></script>
+  <script src="/js/app.js?v=4.5"></script>
 </body>
 </html>

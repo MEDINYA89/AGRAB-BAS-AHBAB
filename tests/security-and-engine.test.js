@@ -19,6 +19,7 @@ test('Arabic normalizer strips diacritics, tatweel, invisible chars, and unifies
 test('Content filter blocks obfuscated profanity and phishing URLs', () => {
   const obfuscated = inspectAndSanitizeMessage('س.ك.س مجاني');
   assert.equal(obfuscated.allowed, false);
+  assert.equal(obfuscated.matchedWord, 'سكس');
 
   const linkMsg = inspectAndSanitizeMessage('ادخل هنا https://evil-phish.example.com/login');
   assert.equal(linkMsg.allowed, false);
@@ -308,8 +309,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '4.4',
-        appLatestVersionCode: 6,
+        appLatestVersion: '4.5',
+        appLatestVersionCode: 7,
         appForceUpdate: false
       })
     });

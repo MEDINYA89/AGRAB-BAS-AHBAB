@@ -56,11 +56,11 @@ class AnalyticsStore {
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
-      appLatestVersion: '4.4',
-      appLatestVersionCode: 6,
+      appLatestVersion: '4.5',
+      appLatestVersionCode: 7,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'تحديث جديد متاح لتطبيق «أغراب بس أحباب» يتضمن إصلاح عدّاد المتصلين وربط التطبيق بالصيانة والتحديثات الفورية.',
+      appUpdateMessage: 'تحديث v4.5: تحديد نوع وسبب البلاغ، تحسين عرض الجداول، وتعزيز دقة الحماية والأداء.',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;

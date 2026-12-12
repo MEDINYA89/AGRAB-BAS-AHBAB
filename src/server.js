@@ -71,6 +71,19 @@ function createAppServer() {
   const diwaniyaHistories = new Map();
   let lastBroadcastInfo = null;
 
+  const REPORT_REASON_LABELS = {
+    profanity: 'ألفاظ غير لائقة / إساءة',
+    harassment: 'تحرش أو محتوى إباحي',
+    spam: 'إزعاج أو سبام / روابط',
+    scam: 'انتحال أو احتيال',
+    other: 'مخالفة أخرى'
+  };
+
+  function resolveReportReasonLabel(rawReason) {
+    const key = String(rawReason || '').trim().toLowerCase();
+    return REPORT_REASON_LABELS[key] || REPORT_REASON_LABELS.other;
+  }
+
   function getDiwaniyaChannel(countryCode) {
     return `diwaniya_${countryCode}`;
   }
@@ -176,8 +189,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '4.4',
-      latestVersionCode: Number(s.appLatestVersionCode) || 6,
+      latestVersion: s.appLatestVersion || '4.5',
+      latestVersionCode: Number(s.appLatestVersionCode) || 7,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'تحديث جديد متاح للتطبيق.',
@@ -914,10 +927,16 @@ function createAppServer() {
 
       if (!check.allowed) {
         if (check.violationType === 'profanity_blocked' || check.violationType === 'link_blocked') {
+          const note =
+            check.violationType === 'link_blocked'
+              ? 'حجب رابط خارجي'
+              : check.matchedWord
+                ? `حجب كلمة مسيئة: «${check.matchedWord}»`
+                : 'حجب كلمة مسيئة';
           analytics.recordIncident(check.violationType, {
             ipHash: socket.data.ipHash,
             country: (socket.data.lastPrefs && socket.data.lastPrefs.country.code) || 'ALL',
-            note: check.violationType === 'link_blocked' ? 'حجب رابط خارجي' : 'حجب كلمة مسيئة'
+            note
           });
         }
         socket.emit('system_notice', { level: 'warn', text: check.blockedReason });
@@ -1033,9 +1052,13 @@ function createAppServer() {
       }
     });
 
-    socket.on('report', () => {
+    socket.on('report', (payload = {}) => {
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) return;
+
+      const reasonLabel = resolveReportReasonLabel(
+        typeof payload === 'string' ? payload : payload && payload.reason
+      );
 
       matchmaker.blockPair(
         socket.data.ipHash,
@@ -1048,7 +1071,9 @@ function createAppServer() {
       analytics.recordIncident('report', {
         ipHash: roomInfo.partnerIpHash,
         country: (socket.data.lastPrefs && socket.data.lastPrefs.country.code) || 'ALL',
-        note: reportOutcome.bannedNow ? 'بلاغ أدى لحظر مؤقت تلقائي' : 'بلاغ مستخدم داخل محادثة'
+        note: reportOutcome.bannedNow
+          ? `بلاغ (${reasonLabel}) — أدى لحظر مؤقت تلقائي`
+          : `بلاغ ثنائي: ${reasonLabel}`
       });
 
       const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
@@ -1275,10 +1300,16 @@ function createAppServer() {
 
       if (!check.allowed) {
         if (check.violationType === 'profanity_blocked' || check.violationType === 'link_blocked') {
+          const detail =
+            check.violationType === 'link_blocked'
+              ? 'حجب رابط'
+              : check.matchedWord
+                ? `حجب كلمة مسيئة: «${check.matchedWord}»`
+                : 'حجب كلمة مسيئة';
           analytics.recordIncident(check.violationType, {
             ipHash: socket.data.ipHash,
             country: member.country.code,
-            note: `ديوانية ${member.roomCountry.name}: ${check.violationType === 'link_blocked' ? 'حجب رابط' : 'حجب كلمة مسيئة'}`
+            note: `ديوانية ${member.roomCountry.name}: ${detail}`
           });
         }
         return done({ ok: false, error: check.blockedReason });
@@ -1374,9 +1405,18 @@ function createAppServer() {
       return done({ ok: true });
     });
 
-    socket.on('public_report_user', (targetSessionId, ack) => {
+    socket.on('public_report_user', (targetOrPayload, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       const member = publicRoomMembers.get(socket.id);
+      const targetSessionId =
+        typeof targetOrPayload === 'object' && targetOrPayload !== null
+          ? targetOrPayload.targetSessionId
+          : targetOrPayload;
+      const reasonLabel = resolveReportReasonLabel(
+        typeof targetOrPayload === 'object' && targetOrPayload !== null
+          ? targetOrPayload.reason
+          : 'other'
+      );
       if (!member || !targetSessionId || targetSessionId === member.sessionId) {
         return done({ ok: false, error: 'لا يمكن الإبلاغ عن هذه الرسالة.' });
       }
@@ -1390,8 +1430,8 @@ function createAppServer() {
         ipHash: target.ipHash,
         country: member.country.code,
         note: outcome.bannedNow
-          ? 'الغرفة الجماعية: بلاغ أدى لحظر مؤقت تلقائي'
-          : 'بلاغ على مشارك في الغرفة الجماعية'
+          ? `ديوانية ${member.roomCountry.name}: بلاغ (${reasonLabel}) — أدى لحظر مؤقت تلقائي`
+          : `ديوانية ${member.roomCountry.name}: بلاغ (${reasonLabel})`
       });
 
       if (outcome.bannedNow) {
