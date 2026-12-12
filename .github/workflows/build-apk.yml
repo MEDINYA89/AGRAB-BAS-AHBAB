@@ -1,0 +1,109 @@
+name: Build Signed Android APK (أغراب بس أحباب)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Compile, package, align, and sign Android APK
+        run: |
+          set -euo pipefail
+
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          BUILD_TOOLS_DIR=$(ls -d "$SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+          PLATFORM_JAR=$(ls -d "$SDK_ROOT/platforms/android-"*/android.jar | sort -V | tail -n 1)
+
+          echo "Using build-tools: $BUILD_TOOLS_DIR"
+          echo "Using platform jar: $PLATFORM_JAR"
+
+          OUT_DIR="$PWD/apk-build"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR/res-flat" "$OUT_DIR/gen" "$OUT_DIR/classes" "$OUT_DIR/dex"
+
+          # 1. Compile Android resources with aapt2
+          "$BUILD_TOOLS_DIR/aapt2" compile --dir android-app/res -o "$OUT_DIR/res-flat/resources.zip"
+
+          # 2. Link resources + AndroidManifest.xml -> base APK + R.java
+          "$BUILD_TOOLS_DIR/aapt2" link \
+            -I "$PLATFORM_JAR" \
+            --manifest android-app/AndroidManifest.xml \
+            --java "$OUT_DIR/gen" \
+            -o "$OUT_DIR/unaligned.apk" \
+            "$OUT_DIR/res-flat/resources.zip"
+
+          # 3. Compile Java sources (R.java + MainActivity.java)
+          javac --release 11 \
+            -classpath "$PLATFORM_JAR" \
+            -d "$OUT_DIR/classes" \
+            $(find "$OUT_DIR/gen" android-app/src -name "*.java")
+
+          # 4. Convert .class files -> classes.dex via d8
+          "$BUILD_TOOLS_DIR/d8" \
+            --release \
+            --min-api 24 \
+            --lib "$PLATFORM_JAR" \
+            --output "$OUT_DIR/dex" \
+            $(find "$OUT_DIR/classes" -name "*.class")
+
+          # 5. Add classes.dex into unaligned.apk
+          (cd "$OUT_DIR/dex" && zip -q "$OUT_DIR/unaligned.apk" classes.dex)
+
+          # 6. Zipalign on 4-byte boundary (required for Android 11+)
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$OUT_DIR/unaligned.apk" "$OUT_DIR/aligned.apk"
+
+          # 7. Generate release signing keystore & sign APK with v1+v2+v3 signatures
+          keytool -genkeypair -noprompt \
+            -keystore "$OUT_DIR/release.jks" \
+            -alias aghrab_release \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "AghrabApk2026!" \
+            -keypass "AghrabApk2026!" \
+            -dname "CN=Moath Mubarak, OU=Aghrab Bas Ahbab, O=Aghrab Bas Ahbab, L=Irbid, C=JO"
+
+          mkdir -p public/downloads
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$OUT_DIR/release.jks" \
+            --ks-key-alias aghrab_release \
+            --ks-pass "pass:AghrabApk2026!" \
+            --key-pass "pass:AghrabApk2026!" \
+            --out public/downloads/aghrab-bas-ahbab.apk \
+            "$OUT_DIR/aligned.apk"
+
+          # 8. Strictly verify APK signature
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose public/downloads/aghrab-bas-ahbab.apk
+          ls -lh public/downloads/aghrab-bas-ahbab.apk
+
+      - name: Upload signed APK as GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aghrab-bas-ahbab-apk
+          path: public/downloads/aghrab-bas-ahbab.apk
+
+      - name: Publish signed APK to repository for direct website download
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/downloads/aghrab-bas-ahbab.apk
+          if ! git diff --cached --quiet; then
+            git commit -m "Build: publish signed Android APK (public/downloads/aghrab-bas-ahbab.apk) [skip ci]"
+            git push origin main
+          fi

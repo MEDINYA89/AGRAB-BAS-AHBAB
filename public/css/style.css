@@ -1949,6 +1949,26 @@ select {
   color: transparent;
 }
 
+.apk-pill {
+  text-decoration: none;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #a7f3d0;
+}
+.apk-pill:hover {
+  background: rgba(16, 185, 129, 0.28);
+  border-color: var(--emerald);
+}
+
+.apk-inline-link {
+  color: var(--cyan);
+  font-weight: 800;
+  text-decoration: none;
+}
+.apk-inline-link:hover {
+  text-decoration: underline;
+}
+
 /* ================= التجاوب الكامل مع الهواتف (Mobile-First Polish) ================= */
 @media (max-width: 640px) {
   .topbar-inner {

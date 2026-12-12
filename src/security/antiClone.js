@@ -21,7 +21,7 @@ const CLONER_UA_REGEX =
 
 // مسارات حساسة ومسارات فحص الثغرات الشائعة التي تستهدفها البوتات
 const SENSITIVE_PATH_REGEX =
-  /(?:^\/\.|\.(?:env|git|bak|sql|log|map|php|asp|aspx|jsp|cgi)$|^\/(?:src|scripts|tests|deploy|legal|node_modules|package\.json|LICENSE|wp-admin|wp-content|wp-includes|phpmyadmin|pma|actuator|cgi-bin|vendor\/phpunit))/i;
+  /(?:^\/\.|\.(?:env|git|bak|sql|log|map|php|asp|aspx|jsp|cgi)$|^\/(?:src|scripts|tests|deploy|legal|android-app|node_modules|package\.json|LICENSE|wp-admin|wp-content|wp-includes|phpmyadmin|pma|actuator|cgi-bin|vendor\/phpunit))/i;
 
 function hashUa(ua) {
   return crypto
@@ -126,8 +126,8 @@ function createAntiCloneMiddleware(options = {}) {
         return res.status(403).send('Forbidden: Automated site cloning is prohibited.');
       }
 
-      // 3. حماية ضد السرقة المباشرة للشعار وملفات JS/CSS من نطاقات خارجية (Anti-Hotlinking)
-      if (/^\/(?:assets|js|css)\//i.test(req.path)) {
+      // 3. حماية ضد السرقة المباشرة لملفات الكود JS/CSS من نطاقات خارجية (مع السماح بمعاينة الشعار والـ favicon في واتساب وفيسبوك)
+      if (/^\/(?:js|css)\//i.test(req.path)) {
         const referer = req.headers.referer || req.headers.referrer;
         const secFetchSite = req.headers['sec-fetch-site'];
 

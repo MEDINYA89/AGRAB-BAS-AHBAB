@@ -514,13 +514,17 @@ function createAppServer() {
     return res.send(JSON.stringify(report, null, 2));
   });
 
-  // تقديم ملفات الواجهة الثابتة مع التحقق الفوري (ETag) لملفات JS/CSS/HTML لمنع أي كاش قديم بعد التحديثات
+  // تقديم ملفات الواجهة الثابتة مع التحقق الفوري (ETag) لملفات JS/CSS/HTML وترويسة تحميل APK الرسمية
   app.use(
     express.static(staticDir, {
       etag: true,
       dotfiles: 'ignore',
       setHeaders: (res, filePath) => {
-        if (/\.(?:html|js|css)$/i.test(filePath)) {
+        if (/\.apk$/i.test(filePath)) {
+          res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+          res.setHeader('Content-Disposition', 'attachment; filename="aghrab-bas-ahbab.apk"');
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (/\.(?:html|js|css)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache');
         } else {
           res.setHeader('Cache-Control', 'public, max-age=86400');
