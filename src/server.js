@@ -367,12 +367,18 @@ function createAppServer() {
     return res.send(JSON.stringify(report, null, 2));
   });
 
-  // تقديم ملفات الواجهة الثابتة
+  // تقديم ملفات الواجهة الثابتة مع التحقق الفوري (ETag) لملفات JS/CSS/HTML لمنع أي كاش قديم بعد التحديثات
   app.use(
     express.static(staticDir, {
       etag: true,
       dotfiles: 'ignore',
-      maxAge: config.IS_PROD ? '1h' : 0
+      setHeaders: (res, filePath) => {
+        if (/\.(?:html|js|css)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+        }
+      }
     })
   );
 
