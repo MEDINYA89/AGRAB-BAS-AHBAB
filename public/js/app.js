@@ -451,8 +451,33 @@
       auth: { token: clientToken }
     });
 
-    socket.on('connect_error', (err) => {
-      showToast(err && err.message ? err.message : 'تعذر الاتصال بالخادم حالياً.');
+    let refreshingToken = false;
+    socket.on('connect_error', async (err) => {
+      const msg = (err && err.message) || '';
+      // تجديد رمز الجلسة تلقائياً بصمت في حال إعادة تشغيل الخادم أو انتهاء الصلاحية
+      if (
+        !refreshingToken &&
+        (msg.includes('غير مصرح') || msg.includes('انتهت صلاحية') || msg.includes('مفقود'))
+      ) {
+        refreshingToken = true;
+        try {
+          const base = socketUrl || '';
+          const res = await fetch(`${base}/api/config`, { cache: 'no-store' });
+          if (res.ok) {
+            const cfg = await res.json();
+            if (cfg && cfg.clientToken) {
+              socket.auth = { token: cfg.clientToken };
+              socket.connect();
+              setTimeout(() => { refreshingToken = false; }, 3000);
+              return;
+            }
+          }
+        } catch {
+          // سنعرض رسالة الخطأ بالأسفل إن فشل التجديد
+        }
+        refreshingToken = false;
+      }
+      showToast(msg || 'تعذر الاتصال بالخادم حالياً.');
     });
 
     socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts }) => {

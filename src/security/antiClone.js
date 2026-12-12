@@ -8,9 +8,12 @@
 const crypto = require('crypto');
 const config = require('../config');
 
-// مفتاح توقيع مؤقت لرموز مصافحة WebSocket (يمنع أي موقع مقلّد من الاتصال بخادمك)
-const HANDSHAKE_SECRET = crypto.randomBytes(32).toString('hex');
-const TOKEN_TTL_MS = 15 * 60 * 1000; // صلاحية 15 دقيقة
+// مفتاح توقيع رموز مصافحة WebSocket (ثابت عبر إعادة تشغيل الخادم عند وجود ADMIN_PASSWORD أو IP_HASH_PEPPER حتى لا تنقطع جلسات المتصلين عند التحديث)
+const HANDSHAKE_SECRET = crypto
+  .createHash('sha256')
+  .update(`aghrab-ws-handshake:${config.IP_HASH_PEPPER || config.ADMIN_PASSWORD || crypto.randomBytes(32).toString('hex')}`)
+  .digest('hex');
+const TOKEN_TTL_MS = 60 * 60 * 1000; // صلاحية ساعة كاملة مع تجديد تلقائي صامت من العميل
 
 // أدوات نسخ المواقع وسحب الكود الآلي المعروفة (Site Copiers & Scrapers)
 const CLONER_UA_REGEX =
