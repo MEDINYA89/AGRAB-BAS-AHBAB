@@ -1,0 +1,50 @@
+================================================================================
+CRYPTOGRAPHIC COPYRIGHT MANIFEST (SHA-256) — شهادة البصمة التشفيرية لإثبات الملكية
+================================================================================
+Project Name / اسم المشروع : أغراب بس أحباب (Aghrab Bas Ahbab)
+Author & Owner / المالك    : معاذ مبارك (Moath Mubarak)
+Official URL / الرابط      : https://aghrab-bas-ahbab.onrender.com
+Private Repository         : https://github.com/MEDINYA89/AGRAB-BAS-AHBAB
+Generated At (UTC)         : 2026-12-12T18:31:04.310Z
+Total Verified Files       : 38
+License                    : Proprietary — All Rights Reserved © 2026 Moath Mubarak
+--------------------------------------------------------------------------------
+b2306c328d009c248a0260585c9859e2f9a8f00517d397416dc81a27aa4d33e5  package.json (881 bytes)
+2060281c568ca4a2fc5f5114895e85295fa144945a6ff3b0ca9746443753f85c  LICENSE (700 bytes)
+728b67aafc36fd8dc1ca66569b5882f04a47ee78ede6f41e3c17c47b1c6a7266  README.md (5862 bytes)
+92dcb8c297107321b560b854fb038539155540836580003f86f878ba6d5aa3d1  Dockerfile (513 bytes)
+2864dc011759ca6153e69cf4ffef9a847e5e9cda697fedc1ec54ff7d7e1e7770  render.yaml (1360 bytes)
+5176d20dfc50019ab2a0be0c0db5226fee7bfd2de570a4a9fa40d959f4b07b3c  promo-post.jpg (535150 bytes)
+b819b7b17b9385793070c0748127b3d5e461a8a140f24701625f3759eb173dac  src/analytics/store.js (10839 bytes)
+83297512b317e88948418a6148d126515da21510c64a8eca5f1f5358fc1369d0  src/config.js (6040 bytes)
+0b6bd342577bc28a1c3d8195fbf76131758ad12d1b826df8941fc25a98ed22f4  src/games/basraEngine.js (9331 bytes)
+1ea193c79f5729130ff595e64e7751eb79225c80bc2e9d9db99ee4a50d3649ac  src/games/chessEngine.js (11684 bytes)
+10c1532964f836b111434ce09c8734270dd3ed73d0009b996b6bef863ae465d5  src/games/gameEngine.js (12923 bytes)
+848853aa279bfa76213ba7cf13de3524b6f736842c2faf56cdfeb1904686b098  src/games/prompts.js (5455 bytes)
+738847fdde488be31b75c386a5dc843c8975f87ba289d10e815f7e8f6c106444  src/matchmaking/matcher.js (7546 bytes)
+a4e86f961bf38cd15795b18d330a60244fb7f3919d2f43a48aeac60d9839b264  src/security/adminAuth.js (6505 bytes)
+cb08ad633ac40148ea214d567252cabf064df76e6563bfbeaadb997eeda1d0db  src/security/antiClone.js (6544 bytes)
+9888b3a0d2c45fbaf11f9be3919f3378c344d6ef370aaaec031bafcd0864ab69  src/security/contentFilter.js (8744 bytes)
+091c3f4844f813b69b0a5a342945536db52b1c0d1c75518f501b179f537b3036  src/security/httpRateLimiter.js (2308 bytes)
+33e99c56ead0f058095b7a096415f19b92ff7d152ac7d1e03dea97528946ca87  src/security/identity.js (3877 bytes)
+752af877cdf67abc9f2a5a3c648ce90c70a74c722cd3b33c091f0157988b5366  src/security/mediaValidator.js (3528 bytes)
+dac8048d965c87fb60a2da73a0a613fb62f359652fa73c77e77fc5023960b67f  src/security/rateLimiter.js (6054 bytes)
+969ff3ae998aa63425fd706d6ee7e988bfa9a355d646805c09e61999473392bc  src/security/totp.js (2514 bytes)
+dde17599ac228d71217917832fe9cb2022da6e268b97a3d2d47a89efbb5b59d9  src/server.js (48720 bytes)
+024e5b01cfc4ae5d11b77b756898ea338b70188dc4090f2f6b61eb09f9908664  public/admin.html (19187 bytes)
+11ad01bc40f7bda12204dd791e2513e4d33dc4ac024c9d793c8c0400d6373803  public/assets/favicon.png (5218 bytes)
+4c1e5678e5f378d9fe1ea529a8dcf39053571340ea7975bb53d5941004c00cb8  public/assets/logo-icon.png (38000 bytes)
+a1989dfeef54647c470af5f281c8fb40e086d5d9d1a80cae24d13f32fd426c1d  public/assets/logo.jpg (36845 bytes)
+77bb8cb946075459a11cd76f09304d5fe6183725f9ac655282bfd4af1856d3de  public/css/admin.css (15676 bytes)
+9be48d4a219847fc14314cc0a10abc8f105dc436a1ed4f249cd3b8480f49c6cc  public/css/style.css (42554 bytes)
+557a704c7039d33bdc8f117c5e7f3baae8df3a6f618e60084c92b3a992a757f3  public/index.html (15450 bytes)
+89f6c2aa0d3c0393866192577ed803b1d883904ec3283a256b8da5b80dfbddfb  public/js/admin.js (24326 bytes)
+7a1572230683b87f175f41b32d994a09d891798189ad4ba5d29e6fbcc2d1a2b9  public/js/app.js (39157 bytes)
+969e6e126688475645a56f40a927212a67b962692c0ae746596124d26a002c23  public/js/audio.js (2006 bytes)
+3085a41ac903c808579ab839f2fbfd578e73eb97fb19e9fb7de6f62604946450  public/js/gamesUI.js (22525 bytes)
+6b11e3f829bd3cad08ff161d51c8a62f83cc74ce1adc123f69dba626ce031a8c  public/js/mediaTools.js (10132 bytes)
+f5e6dea63d2b0656cd27bb96a7bffd54594bd0f2b1125494c51f4ee666c8a7ff  scripts/build-prod.js (2742 bytes)
+fd98032bff14a34be2dcc55a2ee79104938cce373b4b4b28369a3fa464907d01  scripts/generate-copyright-proof.js (4925 bytes)
+cde19d56cab3be261248801a06161ad6c95c711b74eedd664fda38f4b593951d  deploy/nginx.conf (874 bytes)
+0b334bcbf26ba6b365b67792c45a1dccebc7fe6833a47db2199728cf23900f70  tests/security-and-engine.test.js (13735 bytes)
+================================================================================

@@ -18,7 +18,7 @@ const CLONER_UA_REGEX =
 
 // مسارات حساسة ومسارات فحص الثغرات الشائعة التي تستهدفها البوتات
 const SENSITIVE_PATH_REGEX =
-  /(?:^\/\.|\.(?:env|git|bak|sql|log|map|php|asp|aspx|jsp|cgi)$|^\/(?:src|scripts|tests|deploy|node_modules|package\.json|LICENSE|wp-admin|wp-content|wp-includes|phpmyadmin|pma|actuator|cgi-bin|vendor\/phpunit))/i;
+  /(?:^\/\.|\.(?:env|git|bak|sql|log|map|php|asp|aspx|jsp|cgi)$|^\/(?:src|scripts|tests|deploy|legal|node_modules|package\.json|LICENSE|wp-admin|wp-content|wp-includes|phpmyadmin|pma|actuator|cgi-bin|vendor\/phpunit))/i;
 
 function hashUa(ua) {
   return crypto

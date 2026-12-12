@@ -1,0 +1,10 @@
+© 2026 أغراب بس أحباب (Aghrab Bas Ahbab) — جميع الحقوق محفوظة
+برمجة وتطوير وملكية: معاذ مبارك (Moath Mubarak)
+Official URL: https://aghrab-bas-ahbab.onrender.com
+Cryptographic Proof Master SHA-256: 6d60531a2cf38e7afb64d37857de2645d6819ef8abaabfaebda351269ee1994e
+Proof Date (UTC): 2026-12-12T18:31:04.310Z
+
+All source code, UI design, visual assets, branding, game engines, and architecture
+are proprietary and protected under international copyright law (Berne Convention).
+Unauthorized copying, cloning, scraping, framing, or redistribution is strictly prohibited
+and subject to immediate DMCA takedown and legal action.

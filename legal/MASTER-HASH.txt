@@ -1,0 +1,10 @@
+Master SHA-256 Digest: 6d60531a2cf38e7afb64d37857de2645d6819ef8abaabfaebda351269ee1994e
+Manifest File: legal/SHA256-MANIFEST.txt
+Owner: معاذ مبارك (Moath Mubarak)
+Project: أغراب بس أحباب (Aghrab Bas Ahbab)
+Date (UTC): 2026-12-12T18:31:04.310Z
+
+How to stamp this proof for FREE on the Bitcoin blockchain:
+1. Visit https://opentimestamps.org
+2. Drag and drop legal/SHA256-MANIFEST.txt onto the "Stamp" box.
+3. Download and safely keep the resulting SHA256-MANIFEST.txt.ots file alongside SHA256-MANIFEST.txt.
