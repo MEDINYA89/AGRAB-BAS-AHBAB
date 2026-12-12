@@ -163,6 +163,13 @@ class RateLimiter {
     return list;
   }
 
+  manualBan(ipHash, durationMinutes = 30) {
+    if (!ipHash || typeof ipHash !== 'string') return false;
+    const mins = Math.min(24 * 60, Math.max(1, Number(durationMinutes) || 30));
+    this.tempBans.set(ipHash, Date.now() + mins * 60 * 1000);
+    return true;
+  }
+
   unban(ipHash) {
     return this.tempBans.delete(ipHash);
   }

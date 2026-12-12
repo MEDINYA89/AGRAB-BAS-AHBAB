@@ -1,4 +1,4 @@
-/* وحدة تحكم لوحة الإدارة — أغراب بس أحباب | برمجة وتطوير معاذ مبارك */
+/* مركز قيادة لوحة التحكم v4.0 — أغراب بس أحباب | برمجة وتطوير معاذ مبارك */
 (function () {
   'use strict';
 
@@ -30,7 +30,9 @@
 
   const state = {
     period: 'today',
+    activeTab: 'overview',
     incidentFilter: 'all',
+    incidentSearch: '',
     csrfToken: null,
     settings: null,
     lastIncidents: [],
@@ -54,17 +56,14 @@
     exportCsvBtn: document.getElementById('exportCsvBtn'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
-
-    securityPostureGrid: document.getElementById('securityPostureGrid'),
-    genTotpBtn: document.getElementById('genTotpBtn'),
-    totpSecretOutput: document.getElementById('totpSecretOutput'),
-    healthUrlInput: document.getElementById('healthUrlInput'),
-    copyHealthUrlBtn: document.getElementById('copyHealthUrlBtn'),
+    dashTabs: document.getElementById('dashTabs'),
 
     liveOnline: document.getElementById('liveOnline'),
     liveRooms: document.getElementById('liveRooms'),
+    livePublicUsers: document.getElementById('livePublicUsers'),
     liveQueue: document.getElementById('liveQueue'),
     liveBans: document.getElementById('liveBans'),
+    liveMemory: document.getElementById('liveMemory'),
 
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
@@ -89,7 +88,6 @@
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
-    clearPublicRoomBtn: document.getElementById('clearPublicRoomBtn'),
 
     addWordForm: document.getElementById('addWordForm'),
     newBadWordInput: document.getElementById('newBadWordInput'),
@@ -97,10 +95,27 @@
 
     broadcastForm: document.getElementById('broadcastForm'),
     broadcastInput: document.getElementById('broadcastInput'),
+    lastBroadcastBox: document.getElementById('lastBroadcastBox'),
 
+    diwaniyaSummaryText: document.getElementById('diwaniyaSummaryText'),
+    activeDiwaniyasList: document.getElementById('activeDiwaniyasList'),
+    clearAllDiwaniyasBtn: document.getElementById('clearAllDiwaniyasBtn'),
+    downloadBackupBtn: document.getElementById('downloadBackupBtn'),
+    restoreBackupBtn: document.getElementById('restoreBackupBtn'),
+    restoreBackupInput: document.getElementById('restoreBackupInput'),
+    healthUrlInput: document.getElementById('healthUrlInput'),
+    copyHealthUrlBtn: document.getElementById('copyHealthUrlBtn'),
+    pingHealthBtn: document.getElementById('pingHealthBtn'),
+    healthTestResult: document.getElementById('healthTestResult'),
+
+    securityPostureGrid: document.getElementById('securityPostureGrid'),
+    genTotpBtn: document.getElementById('genTotpBtn'),
+    totpSecretOutput: document.getElementById('totpSecretOutput'),
     bansList: document.getElementById('bansList'),
     clearAllBansBtn: document.getElementById('clearAllBansBtn'),
 
+    incidentSearchInput: document.getElementById('incidentSearchInput'),
+    clearIncidentsBtn: document.getElementById('clearIncidentsBtn'),
     incidentFilters: document.getElementById('incidentFilters'),
     incidentsBody: document.getElementById('incidentsBody'),
     toastHost: document.getElementById('toastHost')
@@ -116,7 +131,7 @@
   function showToast(text) {
     const t = el('div', 'toast', text);
     dom.toastHost.appendChild(t);
-    setTimeout(() => t.remove(), 3000);
+    setTimeout(() => t.remove(), 3200);
   }
 
   function formatUptime(sec) {
@@ -140,6 +155,16 @@
     return { status: res.status, ok: res.ok, data };
   }
 
+  function switchTab(tabName) {
+    state.activeTab = tabName;
+    dom.dashTabs.querySelectorAll('.dash-tab').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
+    });
+    document.querySelectorAll('.tab-pane').forEach((pane) => {
+      pane.classList.toggle('hidden', pane.dataset.pane !== tabName);
+    });
+  }
+
   function showLogin() {
     if (state.pollTimer) {
       clearInterval(state.pollTimer);
@@ -155,7 +180,7 @@
     dom.dashboardApp.classList.remove('hidden');
     loadOverview();
     if (!state.pollTimer) {
-      state.pollTimer = setInterval(loadOverview, 10000);
+      state.pollTimer = setInterval(loadOverview, 8000);
     }
   }
 
@@ -167,35 +192,27 @@
     }
     if (!res.ok || !res.data.ok) return;
 
-    const { live, report, settings, bans, countriesMeta, usingDefaultPassword, securityPosture } = res.data;
-
-    if (dom.healthUrlInput) {
-      dom.healthUrlInput.value = `${window.location.origin}/health`;
-    }
-    if (securityPosture && dom.securityPostureGrid) {
-      renderSecurityPosture(securityPosture);
-    }
+    const { live, report, settings, bans, countriesMeta, usingDefaultPassword, securityPosture, lastBroadcast } = res.data;
 
     if (Array.isArray(countriesMeta)) {
       state.countriesMap = new Map(countriesMeta.map((c) => [c.code, c]));
     }
 
-    if (usingDefaultPassword) {
-      dom.defaultPwdBanner.classList.remove('hidden');
-    } else {
-      dom.defaultPwdBanner.classList.add('hidden');
-    }
+    dom.healthUrlInput.value = `${window.location.origin}/health`;
+    dom.defaultPwdBanner.classList.toggle('hidden', !usingDefaultPassword);
 
     dom.uptimeLabel.textContent = formatUptime(live.uptimeSec || 0);
     dom.activePeriodLabel.textContent = PERIOD_LABELS[state.period] || state.period;
 
-    // مؤشرات حية
+    // 6 مؤشرات حية
     dom.liveOnline.textContent = String(live.online);
     dom.liveRooms.textContent = String(live.activeRooms);
+    dom.livePublicUsers.textContent = String(live.publicRoomUsers || 0);
     dom.liveQueue.textContent = String(live.waitingQueue);
     dom.liveBans.textContent = String(live.activeBans);
+    dom.liveMemory.textContent = `${live.memoryMb || 0} MB`;
 
-    // مؤشرات الفترة
+    // إحصائيات الفترة
     const t = report.totals;
     dom.statVisits.textContent = String(t.visits);
     dom.statUnique.textContent = String(t.uniqueVisitors);
@@ -211,6 +228,10 @@
     renderTimeline(report.timeline || []);
     renderCountries(report.countries || {});
     renderGames(report.gameBreakdown || {});
+    renderActiveDiwaniyas(live.diwaniyaCounts || {}, live.diwaniyaStoredMsgs || 0);
+
+    if (securityPosture) renderSecurityPosture(securityPosture);
+    if (lastBroadcast) renderLastBroadcast(lastBroadcast);
 
     state.settings = settings;
     syncSettingsUI(settings);
@@ -218,6 +239,44 @@
 
     state.lastIncidents = report.incidents || [];
     renderIncidents();
+  }
+
+  function renderLastBroadcast(info) {
+    const timeStr = new Date(info.sentAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    dom.lastBroadcastBox.textContent = `آخر إعلان (${timeStr} — وصل إلى ${info.sentTo} متصل): «${info.text}»`;
+    dom.lastBroadcastBox.classList.remove('hidden');
+  }
+
+  function renderActiveDiwaniyas(countsObj, storedMsgs) {
+    dom.diwaniyaSummaryText.textContent = `الرسائل المؤقتة في الذاكرة عبر جميع الديوانيات الآن: ${storedMsgs} رسالة (تُمسح تلقائياً ولا تُخزّن على القرص).`;
+    dom.activeDiwaniyasList.replaceChildren();
+    const entries = Object.entries(countsObj).sort((a, b) => b[1] - a[1]);
+
+    if (!entries.length) {
+      dom.activeDiwaniyasList.appendChild(el('p', 'empty-note', 'لا يوجد متواجدون في أي ديوانية حالياً.'));
+      return;
+    }
+
+    entries.forEach(([code, cnt]) => {
+      const meta = state.countriesMap.get(code) || { flag: '🌍', name: code };
+      const label = code === 'ALL' ? 'الديوانية العربية العامة' : `ديوانية ${meta.name}`;
+      const row = el('div', 'ban-row');
+      row.appendChild(el('span', '', `${meta.flag} ${label} — المتواجدون: ${cnt}`));
+      const clearBtn = el('button', 'btn-ghost-xs', '🧹 مسح رسائلها');
+      clearBtn.type = 'button';
+      clearBtn.addEventListener('click', async () => {
+        const res = await api('/api/admin/public-room/clear', {
+          method: 'POST',
+          body: JSON.stringify({ roomKey: code })
+        });
+        if (res.ok) {
+          showToast(`تم مسح رسائل ${label} 🧹`);
+          loadOverview();
+        }
+      });
+      row.appendChild(clearBtn);
+      dom.activeDiwaniyasList.appendChild(row);
+    });
   }
 
   function renderSecurityPosture(p) {
@@ -243,11 +302,7 @@
       return;
     }
 
-    const maxVal = Math.max(
-      1,
-      ...timeline.map((d) => Math.max(d.visits || 0, d.matches || 0))
-    );
-
+    const maxVal = Math.max(1, ...timeline.map((d) => Math.max(d.visits || 0, d.matches || 0)));
     timeline.forEach((day) => {
       const col = el('div', 'bar-col');
       const pair = el('div', 'bar-pair');
@@ -270,7 +325,7 @@
 
   function renderCountries(countriesObj) {
     dom.countriesList.replaceChildren();
-    const entries = Object.entries(countriesObj).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const entries = Object.entries(countriesObj).sort((a, b) => b[1] - a[1]).slice(0, 7);
     if (!entries.length) {
       dom.countriesList.appendChild(el('p', 'empty-note', 'لا توجد زيارات مسجلة في هذه الفترة.'));
       return;
@@ -330,12 +385,8 @@
     dom.toggleLinks.checked = Boolean(s.linkBlockerEnabled);
     dom.togglePii.checked = Boolean(s.piiShieldDefaultEnabled);
     dom.toggleAntiClone.checked = Boolean(s.antiCloneEnabled);
-    if (dom.togglePublicRoom) {
-      dom.togglePublicRoom.checked = s.publicRoomEnabled !== false;
-    }
-    if (dom.toggleMediaSharing) {
-      dom.toggleMediaSharing.checked = s.mediaSharingEnabled !== false;
-    }
+    dom.togglePublicRoom.checked = s.publicRoomEnabled !== false;
+    dom.toggleMediaSharing.checked = s.mediaSharingEnabled !== false;
     dom.toggleMaintenance.checked = Boolean(s.maintenanceMode);
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
@@ -355,7 +406,7 @@
       del.type = 'button';
       del.addEventListener('click', () => {
         const next = words.filter((w) => w !== word);
-        saveSettingsPatch({ customBannedWords: next }, `تمت إزالة «${word}» من القائمة.`);
+        saveSettingsPatch({ customBannedWords: next }, `تمت إزالة «${word}».`);
       });
       chip.appendChild(del);
       dom.customWordsChips.appendChild(chip);
@@ -371,7 +422,7 @@
 
     bans.forEach((b) => {
       const row = el('div', 'ban-row');
-      const info = el('span', '', `🔒 ${b.maskedHash} — متبقي ${Math.ceil(b.remainingSec / 60)} د`);
+      row.appendChild(el('span', '', `🔒 ${b.maskedHash} — متبقي ${Math.ceil(b.remainingSec / 60)} دقيقة`));
       const btn = el('button', 'btn-ghost-xs', 'فك الحظر');
       btn.type = 'button';
       btn.addEventListener('click', async () => {
@@ -381,11 +432,9 @@
         });
         if (res.ok) {
           showToast('تم فك الحظر المؤقت.');
-          renderBans(res.data.bans || []);
           loadOverview();
         }
       });
-      row.appendChild(info);
       row.appendChild(btn);
       dom.bansList.appendChild(row);
     });
@@ -393,14 +442,21 @@
 
   function renderIncidents() {
     dom.incidentsBody.replaceChildren();
-    const filtered = state.lastIncidents.filter((item) =>
-      state.incidentFilter === 'all' ? true : item.type === state.incidentFilter
-    );
+    const q = state.incidentSearch.trim().toLowerCase();
+    const filtered = state.lastIncidents.filter((item) => {
+      if (state.incidentFilter !== 'all' && item.type !== state.incidentFilter) return false;
+      if (!q) return true;
+      return (
+        String(item.note || '').toLowerCase().includes(q) ||
+        String(item.actorRef || '').toLowerCase().includes(q) ||
+        String(item.country || '').toLowerCase().includes(q)
+      );
+    });
 
     if (!filtered.length) {
       const tr = el('tr');
       const td = el('td', 'empty-note', 'لا توجد أحداث أو بلاغات مطابقة لهذا الفلتر.');
-      td.colSpan = 5;
+      td.colSpan = 6;
       tr.appendChild(td);
       dom.incidentsBody.appendChild(tr);
       return;
@@ -427,6 +483,27 @@
       tr.appendChild(el('td', '', cMeta ? `${cMeta.flag} ${cMeta.name}` : item.country));
       tr.appendChild(el('td', '', item.actorRef || 'مجهول'));
       tr.appendChild(el('td', '', item.note || '-'));
+
+      const actionTd = el('td');
+      if (item.actorHash) {
+        const banBtn = el('button', 'btn-ban-xs', '🚫 حظر 30 د');
+        banBtn.type = 'button';
+        banBtn.addEventListener('click', async () => {
+          const res = await api('/api/admin/bans/ban', {
+            method: 'POST',
+            body: JSON.stringify({ ipHash: item.actorHash, minutes: 30 })
+          });
+          if (res.ok) {
+            showToast(`تم حظر البصمة ${item.actorRef} لمدة 30 دقيقة وطرد ${res.data.kicked || 0} اتصال 🚫`);
+            loadOverview();
+          }
+        });
+        actionTd.appendChild(banBtn);
+      } else {
+        actionTd.textContent = '—';
+      }
+      tr.appendChild(actionTd);
+
       dom.incidentsBody.appendChild(tr);
     });
   }
@@ -445,7 +522,11 @@
     }
   }
 
-  // --- الأحداث ---
+  // --- ربط الأحداث ---
+  dom.dashTabs.querySelectorAll('.dash-tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab || 'overview'));
+  });
+
   dom.loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     dom.loginError.classList.add('hidden');
@@ -462,37 +543,11 @@
       if (dom.adminTotp) dom.adminTotp.value = '';
       showDashboard();
     } else {
-      if (res.data && res.data.requires2FA && dom.totpGroup) {
-        dom.totpGroup.classList.remove('hidden');
-      }
+      if (res.data && res.data.requires2FA) dom.totpGroup.classList.remove('hidden');
       dom.loginError.textContent = (res.data && res.data.error) || 'فشل تسجيل الدخول.';
       dom.loginError.classList.remove('hidden');
     }
   });
-
-  if (dom.genTotpBtn) {
-    dom.genTotpBtn.addEventListener('click', async () => {
-      const res = await api('/api/admin/totp/generate', { method: 'POST' });
-      if (res.ok && res.data.ok) {
-        dom.totpSecretOutput.textContent =
-          `المفتاح السري (أضفه في تطبيق Google Authenticator ثم في Render كمتغير ADMIN_TOTP_SECRET): ${res.data.secret}`;
-        dom.totpSecretOutput.classList.remove('hidden');
-        showToast('تم توليد مفتاح المصادقة الثنائية 🔑');
-      }
-    });
-  }
-
-  if (dom.copyHealthUrlBtn) {
-    dom.copyHealthUrlBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(dom.healthUrlInput.value);
-        showToast('تم نسخ رابط /health بنجاح 📋');
-      } catch {
-        dom.healthUrlInput.select();
-        showToast('حدد الرابط وانسخه يدوياً.');
-      }
-    });
-  }
 
   dom.logoutBtn.addEventListener('click', async () => {
     await api('/api/admin/logout', { method: 'POST' });
@@ -501,10 +556,9 @@
 
   dom.refreshBtn.addEventListener('click', () => {
     loadOverview();
-    showToast('تم تحديث التقارير 🔄');
+    showToast('تم تحديث جميع البيانات 🔄');
   });
 
-  // زر الفترة الزمنية
   dom.periodSwitcher.querySelectorAll('.period-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       dom.periodSwitcher.querySelectorAll('.period-btn').forEach((b) => b.classList.remove('active'));
@@ -521,74 +575,44 @@
     window.location.href = `/api/admin/export?period=${encodeURIComponent(state.period)}&format=json`;
   });
 
-  // أزرار الفلترة والتحكم المباشر
+  // مفاتيح التحكم السبعة
   dom.toggleProfanity.addEventListener('change', () => {
-    saveSettingsPatch(
-      { profanityFilterEnabled: dom.toggleProfanity.checked },
-      dom.toggleProfanity.checked ? 'تم تفعيل فلتر الكلمات المسيئة 🛡️' : 'تم إيقاف فلتر الكلمات المسيئة'
-    );
+    saveSettingsPatch({ profanityFilterEnabled: dom.toggleProfanity.checked }, dom.toggleProfanity.checked ? 'تم تفعيل فلتر الكلمات 🛡️' : 'تم إيقاف فلتر الكلمات');
   });
   dom.toggleLinks.addEventListener('change', () => {
-    saveSettingsPatch(
-      { linkBlockerEnabled: dom.toggleLinks.checked },
-      dom.toggleLinks.checked ? 'تم تفعيل حظر الروابط 🔗' : 'تم إيقاف حظر الروابط'
-    );
+    saveSettingsPatch({ linkBlockerEnabled: dom.toggleLinks.checked }, dom.toggleLinks.checked ? 'تم تفعيل حظر الروابط 🔗' : 'تم إيقاف حظر الروابط');
   });
   dom.togglePii.addEventListener('change', () => {
-    saveSettingsPatch(
-      { piiShieldDefaultEnabled: dom.togglePii.checked },
-      dom.togglePii.checked ? 'تم تفعيل درع منع تسريب البيانات 🔒' : 'تم إيقاف درع البيانات الشخصية'
-    );
+    saveSettingsPatch({ piiShieldDefaultEnabled: dom.togglePii.checked }, dom.togglePii.checked ? 'تم تفعيل درع البيانات 🔒' : 'تم إيقاف درع البيانات');
   });
   dom.toggleAntiClone.addEventListener('change', () => {
-    saveSettingsPatch(
-      { antiCloneEnabled: dom.toggleAntiClone.checked },
-      dom.toggleAntiClone.checked ? 'تم تفعيل الحماية من السرقة والتقليد 🚫' : 'تم إيقاف حماية التقليد'
-    );
+    saveSettingsPatch({ antiCloneEnabled: dom.toggleAntiClone.checked }, dom.toggleAntiClone.checked ? 'تم تفعيل حماية التقليد 🚫' : 'تم إيقاف حماية التقليد');
   });
-  if (dom.togglePublicRoom) {
-    dom.togglePublicRoom.addEventListener('change', () => {
-      saveSettingsPatch(
-        { publicRoomEnabled: dom.togglePublicRoom.checked },
-        dom.togglePublicRoom.checked ? 'تم تفعيل الغرفة الجماعية العامة 🌐' : 'تم إغلاق الغرفة الجماعية مؤقتاً'
-      );
-    });
-  }
-  if (dom.clearPublicRoomBtn) {
-    dom.clearPublicRoomBtn.addEventListener('click', async () => {
-      const res = await api('/api/admin/public-room/clear', { method: 'POST' });
-      if (res.ok) showToast('تم مسح رسائل الغرفة الجماعية بنجاح 🧹');
-    });
-  }
-  if (dom.toggleMediaSharing) {
-    dom.toggleMediaSharing.addEventListener('change', () => {
-      saveSettingsPatch(
-        { mediaSharingEnabled: dom.toggleMediaSharing.checked },
-        dom.toggleMediaSharing.checked ? 'تم تفعيل الصور والصوتيات 📷🎤' : 'تم إيقاف الصور والصوتيات مؤقتاً'
-      );
-    });
-  }
+  dom.togglePublicRoom.addEventListener('change', () => {
+    saveSettingsPatch({ publicRoomEnabled: dom.togglePublicRoom.checked }, dom.togglePublicRoom.checked ? 'تم تفعيل الديوانيات 🌐' : 'تم إيقاف الديوانيات مؤقتاً');
+  });
+  dom.toggleMediaSharing.addEventListener('change', () => {
+    saveSettingsPatch({ mediaSharingEnabled: dom.toggleMediaSharing.checked }, dom.toggleMediaSharing.checked ? 'تم تفعيل الصور والصوتيات 📷' : 'تم إيقاف الصور والصوتيات');
+  });
   dom.toggleMaintenance.addEventListener('change', () => {
-    saveSettingsPatch(
-      { maintenanceMode: dom.toggleMaintenance.checked },
-      dom.toggleMaintenance.checked ? 'تم تفعيل وضع الصيانة 🚧' : 'تم إعادة فتح المنصة للزوار ✅'
-    );
+    saveSettingsPatch({ maintenanceMode: dom.toggleMaintenance.checked }, dom.toggleMaintenance.checked ? 'تم تفعيل وضع الصيانة 🚧' : 'تم إعادة فتح المنصة ✅');
   });
   dom.saveMaintMsgBtn.addEventListener('click', () => {
-    saveSettingsPatch(
-      { maintenanceMessage: dom.maintenanceMsgInput.value },
-      'تم حفظ رسالة وضع الصيانة ✅'
-    );
+    saveSettingsPatch({ maintenanceMessage: dom.maintenanceMsgInput.value }, 'تم حفظ رسالة الصيانة ✅');
   });
 
+  // إضافة كلمات متعددة مفصولة بفاصلة
   dom.addWordForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const word = dom.newBadWordInput.value.trim();
-    if (word.length < 2) return;
+    const parts = dom.newBadWordInput.value
+      .split(/[,،\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2);
+    if (!parts.length) return;
     const current = (state.settings && state.settings.customBannedWords) || [];
-    if (current.includes(word)) return;
+    const merged = Array.from(new Set([...current, ...parts]));
     dom.newBadWordInput.value = '';
-    saveSettingsPatch({ customBannedWords: [...current, word] }, `تمت إضافة «${word}» إلى قائمة الحجب.`);
+    saveSettingsPatch({ customBannedWords: merged }, `تمت إضافة ${parts.length} كلمة إلى قائمة الحجب.`);
   });
 
   dom.broadcastForm.addEventListener('submit', async (e) => {
@@ -601,7 +625,81 @@
     });
     if (res.ok && res.data.ok) {
       dom.broadcastInput.value = '';
+      if (res.data.lastBroadcast) renderLastBroadcast(res.data.lastBroadcast);
       showToast(`تم بث الإعلان إلى ${res.data.sentTo} متصل الآن 📢`);
+    }
+  });
+
+  // إدارة الديوانيات والنسخ الاحتياطي وفحص الصحة
+  dom.clearAllDiwaniyasBtn.addEventListener('click', async () => {
+    const res = await api('/api/admin/public-room/clear', {
+      method: 'POST',
+      body: JSON.stringify({ roomKey: 'ALL_ROOMS' })
+    });
+    if (res.ok) {
+      showToast('تم مسح رسائل جميع الديوانيات 🧹');
+      loadOverview();
+    }
+  });
+
+  dom.downloadBackupBtn.addEventListener('click', () => {
+    window.location.href = '/api/admin/backup';
+  });
+
+  dom.restoreBackupBtn.addEventListener('click', () => {
+    dom.restoreBackupInput.value = '';
+    dom.restoreBackupInput.click();
+  });
+
+  dom.restoreBackupInput.addEventListener('change', async () => {
+    const file = dom.restoreBackupInput.files && dom.restoreBackupInput.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await api('/api/admin/backup/restore', {
+        method: 'POST',
+        body: JSON.stringify(parsed)
+      });
+      if (res.ok && res.data.ok) {
+        showToast('تمت استعادة النسخة الاحتياطية بنجاح ✅');
+        loadOverview();
+      } else {
+        showToast((res.data && res.data.error) || 'ملف النسخة الاحتياطية غير صالح.');
+      }
+    } catch {
+      showToast('تعذر قراءة ملف JSON.');
+    }
+  });
+
+  dom.copyHealthUrlBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(dom.healthUrlInput.value);
+      showToast('تم نسخ رابط /health بنجاح 📋');
+    } catch {
+      dom.healthUrlInput.select();
+    }
+  });
+
+  dom.pingHealthBtn.addEventListener('click', async () => {
+    const t0 = performance.now();
+    try {
+      const res = await fetch('/health', { cache: 'no-store' });
+      const ms = Math.round(performance.now() - t0);
+      const data = await res.json();
+      dom.healthTestResult.textContent = `⚡ استجابة الخادم: ${ms}ms • الحالة: ${data.status} ✅ • مدة العمل: ${formatUptime(data.uptimeSec || 0)}`;
+      dom.healthTestResult.classList.remove('hidden');
+    } catch {
+      dom.healthTestResult.textContent = '⚠️ تعذر الوصول إلى نقطة فحص الصحة.';
+      dom.healthTestResult.classList.remove('hidden');
+    }
+  });
+
+  dom.genTotpBtn.addEventListener('click', async () => {
+    const res = await api('/api/admin/totp/generate', { method: 'POST' });
+    if (res.ok && res.data.ok) {
+      dom.totpSecretOutput.textContent = `المفتاح السري (أضفه في Google Authenticator ثم في Render كمتغير ADMIN_TOTP_SECRET): ${res.data.secret}`;
+      dom.totpSecretOutput.classList.remove('hidden');
+      showToast('تم توليد مفتاح 2FA بنجاح 🔑');
     }
   });
 
@@ -616,6 +714,19 @@
     }
   });
 
+  dom.clearIncidentsBtn.addEventListener('click', async () => {
+    const res = await api('/api/admin/incidents/clear', { method: 'POST' });
+    if (res.ok) {
+      showToast(`تم مسح ${res.data.cleared || 0} سجل من البلاغات 🧹`);
+      loadOverview();
+    }
+  });
+
+  dom.incidentSearchInput.addEventListener('input', () => {
+    state.incidentSearch = dom.incidentSearchInput.value;
+    renderIncidents();
+  });
+
   dom.incidentFilters.querySelectorAll('.filter-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       dom.incidentFilters.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
@@ -625,12 +736,9 @@
     });
   });
 
-  // فحص الجلسة عند الفتح
   (async function init() {
     const res = await api('/api/admin/session');
-    if (res.ok && res.data.twoFactorEnabled && dom.totpGroup) {
-      dom.totpGroup.classList.remove('hidden');
-    }
+    if (res.ok && res.data.twoFactorEnabled) dom.totpGroup.classList.remove('hidden');
     if (res.ok && res.data.authenticated) {
       state.csrfToken = res.data.csrfToken || null;
       showDashboard();

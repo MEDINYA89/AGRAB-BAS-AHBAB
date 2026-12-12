@@ -69,6 +69,7 @@ function createAppServer() {
   const publicSessionToSocket = new Map();
   // countryCode ('ALL','JO','SA',...) -> Array<msg>
   const diwaniyaHistories = new Map();
+  let lastBroadcastInfo = null;
 
   function getDiwaniyaChannel(countryCode) {
     return `diwaniya_${countryCode}`;
@@ -129,7 +130,7 @@ function createAppServer() {
   );
 
   app.use(globalHttpLimiter);
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '128kb' }));
   app.use(prototypePollutionGuard);
 
   app.use((req, res, next) => {
@@ -331,10 +332,14 @@ function createAppServer() {
         online: io.engine.clientsCount,
         activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
         publicRoomUsers: publicRoomMembers.size,
+        diwaniyaCounts: getDiwaniyaCounts(),
+        diwaniyaStoredMsgs: Array.from(diwaniyaHistories.values()).reduce((s, arr) => s + arr.length, 0),
         waitingQueue: matchmaker.getQueueLength(),
         activeBans: rateLimiter.listActiveBans().length,
+        memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
         uptimeSec: Math.floor(process.uptime())
       },
+      lastBroadcast: lastBroadcastInfo,
       report,
       settings: analytics.settings,
       bans: rateLimiter.listActiveBans(),
@@ -361,14 +366,70 @@ function createAppServer() {
     res.json({ ok: true, settings: updated });
   });
 
-  app.post('/api/admin/public-room/clear', requireAdmin, (_req, res) => {
+  app.post('/api/admin/public-room/clear', requireAdmin, (req, res) => {
+    const targetRoom = req.body && req.body.roomKey;
+    if (targetRoom && targetRoom !== 'ALL_ROOMS') {
+      diwaniyaHistories.delete(String(targetRoom));
+      io.to(getDiwaniyaChannel(String(targetRoom))).emit('public_room_cleared', {
+        text: '🧹 قامت الإدارة بمسح سجل رسائل هذه الديوانية.'
+      });
+      return res.json({ ok: true, clearedRoom: String(targetRoom) });
+    }
     diwaniyaHistories.clear();
     for (const roomKey of new Set(Array.from(publicRoomMembers.values()).map((m) => m.roomKey))) {
       io.to(getDiwaniyaChannel(roomKey)).emit('public_room_cleared', {
         text: '🧹 قامت الإدارة بمسح سجل رسائل الديوانيات.'
       });
     }
-    res.json({ ok: true });
+    res.json({ ok: true, clearedRoom: 'ALL_ROOMS' });
+  });
+
+  app.post('/api/admin/bans/ban', requireAdmin, (req, res) => {
+    const ipHash = String((req.body && req.body.ipHash) || '').trim();
+    const minutes = Number((req.body && req.body.minutes) || 30);
+    if (!ipHash) {
+      return res.status(400).json({ ok: false, error: 'بصمة المستخدم غير صالحة.' });
+    }
+    rateLimiter.manualBan(ipHash, minutes);
+    let kicked = 0;
+    for (const s of io.sockets.sockets.values()) {
+      if (s.data && s.data.ipHash === ipHash) {
+        s.emit('system_notice', {
+          level: 'error',
+          text: '🚫 تم تقييد جلستك مؤقتاً من قِبل إدارة المنصة.'
+        });
+        s.disconnect(true);
+        kicked += 1;
+      }
+    }
+    return res.json({ ok: true, kicked, bans: rateLimiter.listActiveBans() });
+  });
+
+  app.post('/api/admin/incidents/clear', requireAdmin, (_req, res) => {
+    const cleared = analytics.clearIncidents();
+    return res.json({ ok: true, cleared });
+  });
+
+  app.get('/api/admin/backup', requireAdmin, (_req, res) => {
+    const backup = analytics.exportBackup();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="aghrab-backup.json"');
+    return res.send(JSON.stringify(backup, null, 2));
+  });
+
+  app.post('/api/admin/backup/restore', requireAdmin, (req, res) => {
+    const result = analytics.importBackup(req.body);
+    if (!result.ok) {
+      return res.status(400).json(result);
+    }
+    io.emit('platform_policy_update', {
+      maintenanceMode: analytics.settings.maintenanceMode,
+      maintenanceMessage: analytics.settings.maintenanceMessage,
+      piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
+      publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
+      mediaSharingEnabled: analytics.settings.mediaSharingEnabled !== false
+    });
+    return res.json({ ok: true, settings: analytics.settings });
   });
 
   app.post('/api/admin/bans/unban', requireAdmin, (req, res) => {
@@ -386,11 +447,14 @@ function createAppServer() {
     if (!message) {
       return res.status(400).json({ ok: false, error: 'يرجى كتابة نص الإعلان أولاً.' });
     }
+    const sentTo = io.engine.clientsCount;
+    const sentAt = new Date().toISOString();
+    lastBroadcastInfo = { text: message, sentTo, sentAt };
     io.emit('admin_broadcast', {
       text: message,
-      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+      sentAt: Date.now()
     });
-    return res.json({ ok: true, sentTo: io.engine.clientsCount });
+    return res.json({ ok: true, sentTo, lastBroadcast: lastBroadcastInfo });
   });
 
   app.get('/api/admin/export', requireAdmin, (req, res) => {
@@ -673,6 +737,7 @@ function createAppServer() {
       leavePublicRoom(socket);
 
       const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      analytics.recordCountryActivity(country.code);
       const matchScope = payload.matchScope === 'same_country' ? 'same_country' : 'all';
       const lockCountry = Boolean(payload.lockCountry);
       const mode = config.sanitizeMode(payload.mode);
@@ -1031,6 +1096,7 @@ function createAppServer() {
       leavePublicRoom(socket);
 
       const userCountry = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      analytics.recordCountryActivity(userCountry.code);
       // دولة الديوانية المطلوبة (يمكن أن تكون ديوانية دولته أو أي دولة عربية أخرى أو العامة ALL)
       const roomCountry = config.sanitizeCountry(payload.roomCountry || userCountry.code);
       const roomKey = roomCountry.code;

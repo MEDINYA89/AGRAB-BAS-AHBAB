@@ -251,6 +251,31 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.equal(csvRes.status, 200);
     const csvText = await csvRes.text();
     assert.ok(csvText.includes('التاريخ,الزيارات,المطابقات,الرسائل'));
+
+    // Admin v4.0: manual ban, backup download, backup restore, clear incidents
+    const banRes = await fetch(`http://127.0.0.1:${port}/api/admin/bans/ban`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
+      body: JSON.stringify({ ipHash: 'spammerhash123456', minutes: 15 })
+    });
+    assert.equal(banRes.status, 200);
+    const banBody = await banRes.json();
+    assert.equal(banBody.ok, true);
+    assert.equal(banBody.bans.length, 1);
+
+    const backupRes = await fetch(`http://127.0.0.1:${port}/api/admin/backup`, {
+      headers: { cookie }
+    });
+    assert.equal(backupRes.status, 200);
+    const backupJson = await backupRes.json();
+    assert.equal(backupJson.version, '4.0');
+
+    const restoreRes = await fetch(`http://127.0.0.1:${port}/api/admin/backup/restore`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
+      body: JSON.stringify(backupJson)
+    });
+    assert.equal(restoreRes.status, 200);
   } finally {
     await instance.close();
   }

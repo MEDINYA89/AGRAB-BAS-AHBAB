@@ -148,6 +148,14 @@ class AnalyticsStore {
     this.scheduleSave();
   }
 
+  recordCountryActivity(countryCode) {
+    const code = String(countryCode || 'ALL').toUpperCase();
+    if (!code || code === 'ALL') return;
+    const day = this.ensureToday();
+    day.countries[code] = (day.countries[code] || 0) + 1;
+    this.scheduleSave();
+  }
+
   recordMatch() {
     const day = this.ensureToday();
     day.matches += 1;
@@ -183,6 +191,7 @@ class AnalyticsStore {
       type,
       country: details.country || 'ALL',
       actorRef: details.ipHash ? `${String(details.ipHash).slice(0, 8)}...` : 'مجهول',
+      actorHash: details.ipHash || null,
       note: details.note || ''
     });
 
@@ -348,6 +357,40 @@ class AnalyticsStore {
       timeline,
       incidents: incidents.slice(0, 60)
     };
+  }
+
+  clearIncidents() {
+    const count = this.incidentLog.length;
+    this.incidentLog = [];
+    this.saveNow();
+    return count;
+  }
+
+  exportBackup() {
+    return {
+      version: '4.0',
+      exportedAt: new Date().toISOString(),
+      days: this.days,
+      settings: this.settings,
+      incidentLog: this.incidentLog.slice(0, 150)
+    };
+  }
+
+  importBackup(payload) {
+    if (!payload || typeof payload !== 'object') {
+      return { ok: false, error: 'ملف النسخة الاحتياطية غير صالح.' };
+    }
+    if (payload.days && typeof payload.days === 'object' && !Array.isArray(payload.days)) {
+      this.days = { ...this.days, ...payload.days };
+    }
+    if (payload.settings && typeof payload.settings === 'object') {
+      this.updateSettings(payload.settings);
+    }
+    if (Array.isArray(payload.incidentLog)) {
+      this.incidentLog = payload.incidentLog.slice(0, 150);
+    }
+    this.saveNow();
+    return { ok: true };
   }
 
   destroy() {
