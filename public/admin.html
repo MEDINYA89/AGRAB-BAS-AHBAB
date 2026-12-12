@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="author" content="معاذ مبارك" />
+  <title>لوحة التحكم والتقارير | أغراب بس أحباب</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/admin.css" />
+</head>
+<body>
+  <div class="bg-orb orb-cyan" aria-hidden="true"></div>
+  <div class="bg-orb orb-pink" aria-hidden="true"></div>
+
+  <!-- 1. شاشة تسجيل دخول المشرف -->
+  <section id="loginGate" class="login-shell">
+    <div class="login-card glass">
+      <img src="/assets/logo-icon.png" alt="أغراب بس أحباب" class="login-logo" draggable="false" />
+      <h1>لوحة التحكم والتقارير</h1>
+      <p class="login-sub">منصة «أغراب بس أحباب» — دخول مصرح للمشرف فقط</p>
+
+      <form id="loginForm" class="login-form">
+        <label for="adminPassword" class="field-label">كلمة مرور الإدارة</label>
+        <input
+          id="adminPassword"
+          type="password"
+          autocomplete="current-password"
+          placeholder="أدخل كلمة المرور..."
+          class="input-control"
+          required
+        />
+        <p id="loginError" class="error-text hidden"></p>
+        <button id="loginBtn" type="submit" class="btn-primary">دخول إلى لوحة التحكم 🔐</button>
+      </form>
+
+      <a href="/" class="back-link">← العودة إلى منصة الدردشة</a>
+      <p class="credit-mini">برمجة وتطوير <strong>معاذ مبارك</strong></p>
+    </div>
+  </section>
+
+  <!-- 2. لوحة التحكم الرئيسية -->
+  <div id="dashboardApp" class="dash-app hidden">
+    <!-- الشريط العلوي -->
+    <header class="dash-topbar">
+      <div class="dash-topbar-inner">
+        <div class="dash-brand">
+          <img src="/assets/logo-icon.png" alt="شعار" class="dash-logo" draggable="false" />
+          <div>
+            <h2>مركز قيادة «أغراب بس أحباب»</h2>
+            <span class="dash-sub" id="uptimeLabel">جاري تحميل حالة الخادم...</span>
+          </div>
+        </div>
+
+        <div class="dash-header-actions">
+          <!-- زر الفترة الزمنية -->
+          <div class="period-switcher" id="periodSwitcher" role="group" aria-label="اختيار الفترة الزمنية">
+            <button type="button" class="period-btn active" data-period="today">اليوم</button>
+            <button type="button" class="period-btn" data-period="7d">7 أيام</button>
+            <button type="button" class="period-btn" data-period="30d">30 يوماً</button>
+            <button type="button" class="period-btn" data-period="all">الكل</button>
+          </div>
+
+          <button id="refreshBtn" type="button" class="btn-ghost" title="تحديث البيانات">🔄 تحديث</button>
+          <button id="exportCsvBtn" type="button" class="btn-ghost" title="تصدير تقرير Excel CSV">📥 CSV</button>
+          <button id="exportJsonBtn" type="button" class="btn-ghost" title="تصدير JSON">📄 JSON</button>
+          <a href="/" class="btn-ghost" target="_blank" rel="noopener">🌐 الموقع</a>
+          <button id="logoutBtn" type="button" class="btn-danger">خروج</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="dash-main">
+      <!-- تنبيه كلمة المرور الافتراضية -->
+      <div id="defaultPwdBanner" class="alert-banner hidden">
+        ⚠️ تنبيه أمني: أنت تستخدم كلمة المرور الافتراضية للتجربة المحلية. عند النشر على الإنترنت تأكد من تعيين متغير البيئة <code>ADMIN_PASSWORD</code> بكلمة مرور قوية.
+      </div>
+
+      <!-- الصف 1: مؤشرات حية لحظية -->
+      <section class="section-head">
+        <h3>⚡ الحالة اللحظية للخادم (Live)</h3>
+        <span class="live-chip"><span class="dot"></span> يتحدث تلقائياً كل 10 ثوانٍ</span>
+      </section>
+      <section class="kpi-grid kpi-live">
+        <div class="kpi-card glass accent-emerald">
+          <span class="kpi-label">متصلون الآن</span>
+          <strong class="kpi-value" id="liveOnline">0</strong>
+          <span class="kpi-ico">🟢</span>
+        </div>
+        <div class="kpi-card glass accent-cyan">
+          <span class="kpi-label">غرف دردشة نشطة</span>
+          <strong class="kpi-value" id="liveRooms">0</strong>
+          <span class="kpi-ico">💬</span>
+        </div>
+        <div class="kpi-card glass accent-amber">
+          <span class="kpi-label">في طابور الانتظار</span>
+          <strong class="kpi-value" id="liveQueue">0</strong>
+          <span class="kpi-ico">⏳</span>
+        </div>
+        <div class="kpi-card glass accent-rose">
+          <span class="kpi-label">حظر مؤقت نشط</span>
+          <strong class="kpi-value" id="liveBans">0</strong>
+          <span class="kpi-ico">🚫</span>
+        </div>
+      </section>
+
+      <!-- الصف 2: إحصائيات الفترة المختارة -->
+      <section class="section-head">
+        <h3>📊 إحصائيات الزيارات والتفاعل (<span id="activePeriodLabel">اليوم</span>)</h3>
+      </section>
+      <section class="kpi-grid kpi-stats">
+        <div class="kpi-card glass">
+          <span class="kpi-label">إجمالي الزيارات</span>
+          <strong class="kpi-value" id="statVisits">0</strong>
+          <span class="kpi-sub">زوار فريدون: <b id="statUnique">0</b></span>
+        </div>
+        <div class="kpi-card glass">
+          <span class="kpi-label">المطابقات الناجحة</span>
+          <strong class="kpi-value" id="statMatches">0</strong>
+          <span class="kpi-sub">محادثات بدأت بنجاح</span>
+        </div>
+        <div class="kpi-card glass">
+          <span class="kpi-label">الرسائل المتبادلة</span>
+          <strong class="kpi-value" id="statMessages">0</strong>
+          <span class="kpi-sub">صفر تخزين للنصوص</span>
+        </div>
+        <div class="kpi-card glass">
+          <span class="kpi-label">الألعاب الملعوبة</span>
+          <strong class="kpi-value" id="statGames">0</strong>
+          <span class="kpi-sub">من الألعاب الخمسة</span>
+        </div>
+        <div class="kpi-card glass">
+          <span class="kpi-label">مخالفات وتسريبات محجوبة</span>
+          <strong class="kpi-value" id="statBlocked">0</strong>
+          <span class="kpi-sub" id="statBlockedDetail">كلمات: 0 • روابط: 0 • بيانات: 0</span>
+        </div>
+        <div class="kpi-card glass">
+          <span class="kpi-label">محاولات نسخ وتقليد مصدودة</span>
+          <strong class="kpi-value" id="statCloners">0</strong>
+          <span class="kpi-sub">بلاغات المستخدمين: <b id="statReports">0</b></span>
+        </div>
+      </section>
+
+      <!-- الصف 3: الرسوم البيانية -->
+      <section class="charts-grid">
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>📈 منحنى الزيارات والمطابقات</h4>
+            <span class="panel-hint">الزيارات (سماوي) • المطابقات (وردي)</span>
+          </div>
+          <div id="timelineChart" class="bar-chart"></div>
+        </div>
+
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>🌍 توزيع الزيارات حسب الدول</h4>
+          </div>
+          <div id="countriesList" class="progress-list"></div>
+        </div>
+
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>🎮 شعبية الألعاب المدمجة</h4>
+          </div>
+          <div id="gamesList" class="progress-list"></div>
+        </div>
+      </section>
+
+      <!-- الصف 4: أزرار التحكم والفلترة الفورية + البث + الكلمات المحظورة -->
+      <section class="controls-grid">
+        <!-- لوحة أزرار الفلترة والحماية -->
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>🎛️ التحكم المباشر وأزرار الفلترة</h4>
+            <span class="panel-hint">تُطبّق لحظياً بدون إعادة تشغيل</span>
+          </div>
+
+          <div class="toggle-list">
+            <div class="toggle-row">
+              <div>
+                <strong>🛡️ فلتر الكلمات المسيئة العربي</strong>
+                <span>حجب تلقائي للكلمات البذيئة مع تطبيع النص العربي</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleProfanity" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>🔗 حظر الروابط والتصيّد</strong>
+                <span>منع إرسال الروابط الخارجية والاختصارات داخل الدردشة</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleLinks" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>🔒 درع منع تسريب البيانات الشخصية</strong>
+                <span>إخفاء أرقام الهواتف والإيميلات ومعرّفات الحسابات تلقائياً</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="togglePii" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div>
+                <strong>🚫 الحماية من السرقة والتقليد (Anti-Clone)</strong>
+                <span>منع أدوات سحب المواقع والسرقة المباشرة للشعار والملفات</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleAntiClone" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row danger-row">
+              <div>
+                <strong>🚧 وضع الصيانة (Maintenance Mode)</strong>
+                <span>إيقاف بدء المحادثات الجديدة مؤقتاً مع إظهار رسالة للزوار</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleMaintenance" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="maint-msg-box">
+            <label for="maintenanceMsgInput" class="field-label">رسالة وضع الصيانة</label>
+            <div class="inline-form">
+              <input id="maintenanceMsgInput" type="text" maxlength="200" class="input-control" />
+              <button id="saveMaintMsgBtn" type="button" class="btn-secondary">حفظ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- إدارة الكلمات المحظورة + البث المباشر + الحظر -->
+        <div class="stack-col">
+          <!-- إدارة الكلمات المخصصة -->
+          <div class="panel glass">
+            <div class="panel-head">
+              <h4>🚫 قائمة الكلمات المحظورة الإضافية</h4>
+            </div>
+            <form id="addWordForm" class="inline-form">
+              <input id="newBadWordInput" type="text" maxlength="40" placeholder="أضف كلمة أو عبارة لحجبها فوراً..." class="input-control" />
+              <button type="submit" class="btn-secondary">إضافة</button>
+            </form>
+            <div id="customWordsChips" class="chips-wrap"></div>
+          </div>
+
+          <!-- بث إعلان للمتصلين -->
+          <div class="panel glass">
+            <div class="panel-head">
+              <h4>📢 بث إعلان فوري لجميع المتصلين</h4>
+            </div>
+            <form id="broadcastForm" class="inline-form">
+              <input id="broadcastInput" type="text" maxlength="250" placeholder="اكتب إعلاناً أو تنبيهاً يظهر فوراً لكل المتصلين..." class="input-control" />
+              <button type="submit" class="btn-primary-sm">إرسال الآن</button>
+            </form>
+          </div>
+
+          <!-- إدارة المحظورين مؤقتاً -->
+          <div class="panel glass">
+            <div class="panel-head">
+              <h4>🔒 قائمة الحظر المؤقت النشط</h4>
+              <button id="clearAllBansBtn" type="button" class="btn-ghost-xs">فك الكل</button>
+            </div>
+            <div id="bansList" class="bans-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- الصف 5: سجل التقارير والبلاغات الأمنية مع فلتر -->
+      <section class="panel glass">
+        <div class="panel-head wrap-head">
+          <div>
+            <h4>📋 سجل التقارير والبلاغات الأمنية (مجهول الهوية بدون نصوص رسائل)</h4>
+          </div>
+          <div class="incident-filters" id="incidentFilters">
+            <button type="button" class="filter-chip active" data-filter="all">الكل</button>
+            <button type="button" class="filter-chip" data-filter="report">🚩 البلاغات</button>
+            <button type="button" class="filter-chip" data-filter="profanity_blocked">🛡️ كلمات مسيئة</button>
+            <button type="button" class="filter-chip" data-filter="link_blocked">🔗 روابط</button>
+            <button type="button" class="filter-chip" data-filter="pii_redacted">🔒 بيانات مخفية</button>
+            <button type="button" class="filter-chip" data-filter="clone_blocked">🚫 محاولات تقليد</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="reports-table">
+            <thead>
+              <tr>
+                <th>الوقت</th>
+                <th>النوع</th>
+                <th>الدولة</th>
+                <th>البصمة المشفّرة</th>
+                <th>التفاصيل</th>
+              </tr>
+            </thead>
+            <tbody id="incidentsBody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="dash-footer">
+      <span>© 2026 <strong>أغراب بس أحباب</strong> — جميع الحقوق محفوظة • برمجة وتطوير <strong class="dev-name">معاذ مبارك</strong></span>
+    </footer>
+  </div>
+
+  <div id="toastHost" class="toast-host" aria-live="assertive"></div>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

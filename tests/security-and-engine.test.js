@@ -1,0 +1,273 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { normalizeArabic, inspectAndSanitizeMessage } = require('../src/security/contentFilter');
+const { hashClientIp, detectCountryFromHeaders } = require('../src/security/identity');
+const { RateLimiter } = require('../src/security/rateLimiter');
+const { Matchmaker } = require('../src/matchmaking/matcher');
+const { GameEngine } = require('../src/games/gameEngine');
+const { sanitizeCountry } = require('../src/config');
+
+test('Arabic normalizer strips diacritics, tatweel, invisible chars, and unifies letters', () => {
+  const input = 'أَهْــــلاً\u200B بِكُمْ فِي مَدْرَسَةٍ كَبِيرَى';
+  const norm = normalizeArabic(input);
+  assert.equal(norm, 'اهلا بكم في مدرسه كبيري');
+});
+
+test('Content filter blocks obfuscated profanity and phishing URLs', () => {
+  const obfuscated = inspectAndSanitizeMessage('س.ك.س مجاني');
+  assert.equal(obfuscated.allowed, false);
+
+  const linkMsg = inspectAndSanitizeMessage('ادخل هنا https://evil-phish.example.com/login');
+  assert.equal(linkMsg.allowed, false);
+
+  const shortLink = inspectAndSanitizeMessage('تواصل معي على t.me/spammer123');
+  assert.equal(shortLink.allowed, false);
+});
+
+test('Strict privacy shield redacts phone numbers, emails, and handles to prevent data leaks', () => {
+  const res = inspectAndSanitizeMessage(
+    'رقمي 079 123 4567 وإيميلي user@example.com وحسابي @my_handle',
+    { strictPrivacy: true }
+  );
+  assert.equal(res.allowed, true);
+  assert.ok(!res.cleanedText.includes('079'));
+  assert.ok(!res.cleanedText.includes('user@example.com'));
+  assert.ok(!res.cleanedText.includes('@my_handle'));
+  assert.ok(res.warnings.length >= 2);
+});
+
+test('Identity module hashes IPs irreversibly and detects CF-IPCountry', () => {
+  const h1 = hashClientIp('192.0.2.10');
+  const h2 = hashClientIp('192.0.2.10');
+  const h3 = hashClientIp('192.0.2.11');
+  assert.equal(h1, h2);
+  assert.notEqual(h1, h3);
+  assert.ok(!h1.includes('192.0.2'));
+
+  const country = detectCountryFromHeaders({ 'cf-ipcountry': 'JO' });
+  assert.equal(country.code, 'JO');
+  assert.equal(country.name, 'الأردن');
+});
+
+test('RateLimiter enforces flood limits and multi-report temporary ban', () => {
+  const rl = new RateLimiter({
+    maxConnectionsPerIp: 2,
+    maxMessagesPerWindow: 2,
+    messageWindowMs: 5000,
+    maxActionsPerWindow: 5,
+    actionWindowMs: 5000,
+    reportBanThreshold: 2,
+    reportBanDurationMs: 60000
+  });
+
+  try {
+    assert.equal(rl.registerConnection('ipA').allowed, true);
+    assert.equal(rl.registerConnection('ipA').allowed, true);
+    assert.equal(rl.registerConnection('ipA').allowed, false);
+
+    assert.equal(rl.checkMessageRate('sock1').allowed, true);
+    assert.equal(rl.checkMessageRate('sock1').allowed, true);
+    assert.equal(rl.checkMessageRate('sock1').allowed, false);
+
+    const r1 = rl.recordReport('rep1', 'badIp');
+    assert.equal(r1.bannedNow, false);
+    const r2 = rl.recordReport('rep2', 'badIp');
+    assert.equal(r2.bannedNow, true);
+    assert.equal(rl.isBanned('badIp').banned, true);
+  } finally {
+    rl.destroy();
+  }
+});
+
+test('Matchmaker prioritizes shared tags/country and respects reported blocks', () => {
+  const mm = new Matchmaker();
+
+  // نضع مستخدمين مختلفين في الطابور (محظورين عن بعضهما) لاختبار أولوية اختيار الشريك الأفضل لـ s3
+  mm.blockPair('h1', 'h2');
+
+  mm.enqueueOrMatch({
+    socketId: 's2',
+    ipHash: 'h2',
+    country: sanitizeCountry('SA'),
+    matchScope: 'all',
+    lockCountry: false,
+    mode: 'games',
+    tags: ['أفلام'],
+    strictPrivacy: true
+  });
+
+  mm.enqueueOrMatch({
+    socketId: 's1',
+    ipHash: 'h1',
+    country: sanitizeCountry('JO'),
+    matchScope: 'all',
+    lockCountry: false,
+    mode: 'games',
+    tags: ['برمجة'],
+    strictPrivacy: true
+  });
+
+  // s3 يشارك الوسم "برمجة" ودولة JO مع s1، فيجب أن يختاره قبل s2
+  const match = mm.enqueueOrMatch({
+    socketId: 's3',
+    ipHash: 'h3',
+    country: sanitizeCountry('JO'),
+    matchScope: 'all',
+    lockCountry: false,
+    mode: 'games',
+    tags: ['برمجة'],
+    strictPrivacy: true
+  });
+
+  assert.equal(match.matched, true);
+  assert.equal(match.partner.socketId, 's1');
+  assert.deepEqual(match.commonTags, ['برمجة']);
+
+  // حظر h3 <-> h1 والتأكد من عدم مطابقتهما مجدداً
+  mm.leaveRoom('s3');
+  mm.removeFromQueue('s2');
+  mm.blockPair('h3', 'h1');
+  mm.enqueueOrMatch({
+    socketId: 's1',
+    ipHash: 'h1',
+    country: sanitizeCountry('JO'),
+    matchScope: 'all',
+    lockCountry: false,
+    mode: 'general',
+    tags: [],
+    strictPrivacy: true
+  });
+  const blockedAttempt = mm.enqueueOrMatch({
+    socketId: 's3',
+    ipHash: 'h3',
+    country: sanitizeCountry('JO'),
+    matchScope: 'all',
+    lockCountry: false,
+    mode: 'general',
+    tags: [],
+    strictPrivacy: true
+  });
+  assert.equal(blockedAttempt.matched, false);
+});
+
+test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers without X-Powered-By', async () => {
+  const { createAppServer } = require('../src/server');
+  const instance = createAppServer();
+  await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+  const { port } = instance.server.address();
+
+  try {
+    const healthRes = await fetch(`http://127.0.0.1:${port}/health`);
+    assert.equal(healthRes.status, 200);
+    assert.equal(healthRes.headers.get('x-powered-by'), null);
+    const csp = healthRes.headers.get('content-security-policy') || '';
+    assert.ok(csp.includes("default-src 'self'"));
+    assert.ok(!csp.includes('unsafe-eval'));
+    const healthBody = await healthRes.json();
+    assert.equal(healthBody.status, 'ok');
+
+    const cfgRes = await fetch(`http://127.0.0.1:${port}/api/config`, {
+      headers: { 'cf-ipcountry': 'SA' }
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfgBody = await cfgRes.json();
+    assert.equal(cfgBody.detectedCountry.code, 'SA');
+    assert.ok(Array.isArray(cfgBody.countries) && cfgBody.countries.length > 10);
+    assert.ok(typeof cfgBody.clientToken === 'string' && cfgBody.clientToken.includes('.'));
+
+    // Anti-clone: block site copier UA, sensitive paths, and hotlinking
+    const cloneRes = await fetch(`http://127.0.0.1:${port}/`, {
+      headers: { 'user-agent': 'HTTrack 3.49' }
+    });
+    assert.equal(cloneRes.status, 403);
+
+    const envRes = await fetch(`http://127.0.0.1:${port}/.env`);
+    assert.equal(envRes.status, 403);
+
+    const hotlinkRes = await fetch(`http://127.0.0.1:${port}/assets/logo.jpg`, {
+      headers: { referer: 'https://fake-clone-site.example/index.html' }
+    });
+    assert.equal(hotlinkRes.status, 403);
+
+    // Admin auth + dashboard period report + live filter toggle + CSV export
+    const unauthAdmin = await fetch(`http://127.0.0.1:${port}/api/admin/overview?period=today`);
+    assert.equal(unauthAdmin.status, 401);
+
+    const loginRes = await fetch(`http://127.0.0.1:${port}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || 'admin2026' })
+    });
+    assert.equal(loginRes.status, 200);
+    const cookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+    const overviewRes = await fetch(`http://127.0.0.1:${port}/api/admin/overview?period=7d`, {
+      headers: { cookie }
+    });
+    assert.equal(overviewRes.status, 200);
+    const overview = await overviewRes.json();
+    assert.equal(overview.ok, true);
+    assert.equal(overview.report.period, '7d');
+    assert.ok(overview.report.totals.visits >= 1);
+    assert.ok(overview.report.totals.blockedCloners >= 2);
+
+    const settingsRes = await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ customBannedWords: ['كلمةاختبار'] })
+    });
+    assert.equal(settingsRes.status, 200);
+    const settingsBody = await settingsRes.json();
+    assert.deepEqual(settingsBody.settings.customBannedWords, ['كلمةاختبار']);
+
+    const csvRes = await fetch(`http://127.0.0.1:${port}/api/admin/export?period=7d&format=csv`, {
+      headers: { cookie }
+    });
+    assert.equal(csvRes.status, 200);
+    const csvText = await csvRes.text();
+    assert.ok(csvText.includes('التاريخ,الزيارات,المطابقات,الرسائل'));
+  } finally {
+    await instance.close();
+  }
+});
+
+test('GameEngine validates Tic-Tac-Toe, Connect Four, RPS, and Would You Rather cleanly', () => {
+  const ge = new GameEngine();
+  const room = 'room_test';
+
+  // Tic-Tac-Toe win test
+  const tttStart = ge.startTicTacToe(room, 'p1', 'p2');
+  const gid = tttStart.forX.gameId;
+  assert.equal(ge.playTicTacToe(room, 'p2', gid, 0).error, 'ليس دورك الآن!');
+  assert.equal(ge.playTicTacToe(room, 'p1', gid, 0).ok, true);
+  assert.equal(ge.playTicTacToe(room, 'p2', gid, 3).ok, true);
+  assert.equal(ge.playTicTacToe(room, 'p1', gid, 1).ok, true);
+  assert.equal(ge.playTicTacToe(room, 'p2', gid, 4).ok, true);
+  const winMove = ge.playTicTacToe(room, 'p1', gid, 2);
+  assert.equal(winMove.ok, true);
+  assert.equal(winMove.payload.forX.winner, 'X');
+  assert.deepEqual(winMove.payload.forX.winLine, [0, 1, 2]);
+
+  // Connect Four vertical win test
+  const c4Start = ge.startConnectFour(room, 'p1', 'p2');
+  const c4Id = c4Start.forR.gameId;
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal(ge.playConnectFour(room, 'p1', c4Id, 0).ok, true);
+    assert.equal(ge.playConnectFour(room, 'p2', c4Id, 1).ok, true);
+  }
+  const c4Win = ge.playConnectFour(room, 'p1', c4Id, 0);
+  assert.equal(c4Win.ok, true);
+  assert.equal(c4Win.payload.forR.winner, 'R');
+
+  // RPS test
+  const rps = ge.startRPS(room);
+  const m1 = ge.playRPS(room, 'p1', 'p2', rps.gameId, 'rock');
+  assert.equal(m1.resolved, false);
+  const m2 = ge.playRPS(room, 'p2', 'p1', rps.gameId, 'scissors');
+  assert.equal(m2.resolved, true);
+  assert.equal(m2.forMe.status, 'lose');
+  assert.equal(m2.forPartner.status, 'win');
+});

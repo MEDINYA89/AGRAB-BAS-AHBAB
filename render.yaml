@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: aghrab-bas-ahbab
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --omit=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ALLOW_SELF_IP_MATCH
+        value: "false"
+      # اتركه فارغاً للنشر المباشر على نفس النطاق، أو أضف نطاقك المخصص لاحقاً
+      - key: ALLOWED_ORIGINS
+        value: ""
+      # كلمة مرور لوحة التحكم الإدارية (/admin) — سيطلب منك Render إدخالها عند النشر
+      - key: ADMIN_PASSWORD
+        sync: false
+      # اختياري (مجاني 100% من Cloudflare Turnstile للحماية من البوتات)
+      - key: TURNSTILE_SITE_KEY
+        value: ""
+      - key: TURNSTILE_SECRET_KEY
+        value: ""

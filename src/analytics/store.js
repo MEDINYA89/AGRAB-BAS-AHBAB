@@ -1,0 +1,352 @@
+'use strict';
+
+/**
+ * مخزن الإحصائيات والتقارير والإعدادات الحية (بدون تخزين أي رسائل أو IP حقيقي)
+ * جميع الحقوق محفوظة © 2026 أغراب بس أحباب — برمجة وتطوير معاذ مبارك
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const DATA_DIR = path.join(__dirname, '..', '..', 'data');
+const STORE_PATH = path.join(DATA_DIR, 'analytics.json');
+
+function getDayKey(date = new Date()) {
+  return date.toISOString().slice(0, 10); // YYYY-MM-DD
+}
+
+function createEmptyDay(dayKey) {
+  return {
+    date: dayKey,
+    visits: 0,
+    uniqueVisitors: 0,
+    matches: 0,
+    messages: 0,
+    games: 0,
+    reports: 0,
+    blockedProfanity: 0,
+    blockedLinks: 0,
+    redactedPii: 0,
+    blockedCloners: 0,
+    countries: {}, // code -> count
+    gameBreakdown: {
+      icebreaker: 0,
+      wyr: 0,
+      rps: 0,
+      ttt: 0,
+      c4: 0
+    }
+  };
+}
+
+class AnalyticsStore {
+  constructor() {
+    this.days = {}; // dayKey -> day stats
+    this.dailyVisitorHashes = new Map(); // dayKey -> Set(ipHash) (في الذاكرة فقط ولا يُحفظ على القرص)
+    this.incidentLog = []; // آخر 150 حدث أمني/بلاغ بدون أي نصوص رسائل
+    this.settings = {
+      profanityFilterEnabled: true,
+      linkBlockerEnabled: true,
+      piiShieldDefaultEnabled: true,
+      antiCloneEnabled: true,
+      maintenanceMode: false,
+      maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
+      customBannedWords: []
+    };
+    this.saveTimer = null;
+
+    this.loadFromDisk();
+  }
+
+  loadFromDisk() {
+    try {
+      if (!fs.existsSync(STORE_PATH)) return;
+      const raw = JSON.parse(fs.readFileSync(STORE_PATH, 'utf8'));
+      if (raw && typeof raw.days === 'object') {
+        this.days = raw.days;
+      }
+      if (raw && Array.isArray(raw.incidentLog)) {
+        this.incidentLog = raw.incidentLog.slice(0, 150);
+      }
+      if (raw && typeof raw.settings === 'object') {
+        this.settings = { ...this.settings, ...raw.settings };
+      }
+    } catch {
+      // في حال عدم إمكانية القراءة، نبدأ بذاكرة نظيفة
+    }
+  }
+
+  scheduleSave() {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      this.saveNow();
+    }, 2500);
+    if (typeof this.saveTimer.unref === 'function') {
+      this.saveTimer.unref();
+    }
+  }
+
+  saveNow() {
+    try {
+      if (!fs.existsSync(DATA_DIR)) {
+        fs.mkdirSync(DATA_DIR, { recursive: true });
+      }
+      // الاحتفاظ بآخر 90 يوماً فقط لمنع تضخم الملف
+      const sortedKeys = Object.keys(this.days).sort();
+      while (sortedKeys.length > 90) {
+        const oldest = sortedKeys.shift();
+        delete this.days[oldest];
+      }
+      const payload = JSON.stringify(
+        {
+          updatedAt: new Date().toISOString(),
+          days: this.days,
+          incidentLog: this.incidentLog.slice(0, 150),
+          settings: this.settings
+        },
+        null,
+        2
+      );
+      const tmpPath = `${STORE_PATH}.tmp`;
+      fs.writeFileSync(tmpPath, payload, 'utf8');
+      fs.renameSync(tmpPath, STORE_PATH);
+    } catch {
+      // بعض الاستضافات ذات القرص المقروء فقط — نستمر بالعمل في الذاكرة بسلاسة
+    }
+  }
+
+  ensureToday() {
+    const key = getDayKey();
+    if (!this.days[key]) {
+      this.days[key] = createEmptyDay(key);
+    }
+    return this.days[key];
+  }
+
+  recordVisit(ipHash, countryCode = 'ALL') {
+    const day = this.ensureToday();
+    day.visits += 1;
+
+    let set = this.dailyVisitorHashes.get(day.date);
+    if (!set) {
+      this.dailyVisitorHashes.clear(); // تنظيف أيام سابقة من الذاكرة
+      set = new Set();
+      this.dailyVisitorHashes.set(day.date, set);
+    }
+    if (ipHash && !set.has(ipHash)) {
+      set.add(ipHash);
+      day.uniqueVisitors = Math.max(day.uniqueVisitors, set.size);
+    }
+
+    const code = String(countryCode || 'ALL').toUpperCase();
+    day.countries[code] = (day.countries[code] || 0) + 1;
+    this.scheduleSave();
+  }
+
+  recordMatch() {
+    const day = this.ensureToday();
+    day.matches += 1;
+    this.scheduleSave();
+  }
+
+  recordMessage() {
+    const day = this.ensureToday();
+    day.messages += 1;
+    this.scheduleSave();
+  }
+
+  recordGame(gameType) {
+    const day = this.ensureToday();
+    day.games += 1;
+    if (Object.prototype.hasOwnProperty.call(day.gameBreakdown, gameType)) {
+      day.gameBreakdown[gameType] += 1;
+    }
+    this.scheduleSave();
+  }
+
+  recordIncident(type, details = {}) {
+    const day = this.ensureToday();
+    if (type === 'report') day.reports += 1;
+    else if (type === 'profanity_blocked') day.blockedProfanity += 1;
+    else if (type === 'link_blocked') day.blockedLinks += 1;
+    else if (type === 'pii_redacted') day.redactedPii += 1;
+    else if (type === 'clone_blocked') day.blockedCloners += 1;
+
+    this.incidentLog.unshift({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      timestamp: new Date().toISOString(),
+      type,
+      country: details.country || 'ALL',
+      actorRef: details.ipHash ? `${String(details.ipHash).slice(0, 8)}...` : 'مجهول',
+      note: details.note || ''
+    });
+
+    if (this.incidentLog.length > 150) {
+      this.incidentLog.length = 150;
+    }
+    this.scheduleSave();
+  }
+
+  updateSettings(patch = {}) {
+    if (typeof patch.profanityFilterEnabled === 'boolean') {
+      this.settings.profanityFilterEnabled = patch.profanityFilterEnabled;
+    }
+    if (typeof patch.linkBlockerEnabled === 'boolean') {
+      this.settings.linkBlockerEnabled = patch.linkBlockerEnabled;
+    }
+    if (typeof patch.piiShieldDefaultEnabled === 'boolean') {
+      this.settings.piiShieldDefaultEnabled = patch.piiShieldDefaultEnabled;
+    }
+    if (typeof patch.antiCloneEnabled === 'boolean') {
+      this.settings.antiCloneEnabled = patch.antiCloneEnabled;
+    }
+    if (typeof patch.maintenanceMode === 'boolean') {
+      this.settings.maintenanceMode = patch.maintenanceMode;
+    }
+    if (typeof patch.maintenanceMessage === 'string' && patch.maintenanceMessage.trim()) {
+      this.settings.maintenanceMessage = patch.maintenanceMessage.trim().slice(0, 220);
+    }
+    if (Array.isArray(patch.customBannedWords)) {
+      const cleaned = [];
+      for (const w of patch.customBannedWords) {
+        if (typeof w !== 'string') continue;
+        const t = w.trim().slice(0, 40);
+        if (t.length >= 2 && !cleaned.includes(t)) cleaned.push(t);
+        if (cleaned.length >= 200) break;
+      }
+      this.settings.customBannedWords = cleaned;
+    }
+    this.saveNow();
+    return this.settings;
+  }
+
+  /**
+   * تجميع التقارير حسب الفترة المختارة: today | 7d | 30d | all
+   */
+  getReportForPeriod(period = 'today') {
+    const today = new Date();
+    let cutoffKey = null;
+    let daysBack = 1;
+
+    if (period === 'today') {
+      cutoffKey = getDayKey(today);
+      daysBack = 1;
+    } else if (period === '7d') {
+      const d = new Date(today);
+      d.setUTCDate(d.getUTCDate() - 6);
+      cutoffKey = getDayKey(d);
+      daysBack = 7;
+    } else if (period === '30d') {
+      const d = new Date(today);
+      d.setUTCDate(d.getUTCDate() - 29);
+      cutoffKey = getDayKey(d);
+      daysBack = 30;
+    } else {
+      cutoffKey = null;
+      daysBack = 0;
+    }
+
+    const totals = {
+      visits: 0,
+      uniqueVisitors: 0,
+      matches: 0,
+      messages: 0,
+      games: 0,
+      reports: 0,
+      blockedProfanity: 0,
+      blockedLinks: 0,
+      redactedPii: 0,
+      blockedCloners: 0
+    };
+    const countries = {};
+    const gameBreakdown = { icebreaker: 0, wyr: 0, rps: 0, ttt: 0, c4: 0 };
+
+    const matchingKeys = Object.keys(this.days)
+      .filter((k) => !cutoffKey || k >= cutoffKey)
+      .sort();
+
+    for (const key of matchingKeys) {
+      const d = this.days[key];
+      totals.visits += d.visits || 0;
+      totals.uniqueVisitors += d.uniqueVisitors || 0;
+      totals.matches += d.matches || 0;
+      totals.messages += d.messages || 0;
+      totals.games += d.games || 0;
+      totals.reports += d.reports || 0;
+      totals.blockedProfanity += d.blockedProfanity || 0;
+      totals.blockedLinks += d.blockedLinks || 0;
+      totals.redactedPii += d.redactedPii || 0;
+      totals.blockedCloners += d.blockedCloners || 0;
+
+      for (const [code, cnt] of Object.entries(d.countries || {})) {
+        countries[code] = (countries[code] || 0) + cnt;
+      }
+      for (const [g, cnt] of Object.entries(d.gameBreakdown || {})) {
+        if (Object.prototype.hasOwnProperty.call(gameBreakdown, g)) {
+          gameBreakdown[g] += cnt;
+        }
+      }
+    }
+
+    // بناء السلسلة الزمنية للرسم البياني
+    const timeline = [];
+    if (daysBack > 1) {
+      for (let i = daysBack - 1; i >= 0; i -= 1) {
+        const dt = new Date(today);
+        dt.setUTCDate(dt.getUTCDate() - i);
+        const k = getDayKey(dt);
+        const entry = this.days[k] || createEmptyDay(k);
+        timeline.push({
+          date: k,
+          visits: entry.visits || 0,
+          matches: entry.matches || 0,
+          messages: entry.messages || 0
+        });
+      }
+    } else if (period === 'today') {
+      const entry = this.ensureToday();
+      timeline.push({
+        date: entry.date,
+        visits: entry.visits || 0,
+        matches: entry.matches || 0,
+        messages: entry.messages || 0
+      });
+    } else {
+      for (const k of matchingKeys.slice(-30)) {
+        const entry = this.days[k];
+        timeline.push({
+          date: k,
+          visits: entry.visits || 0,
+          matches: entry.matches || 0,
+          messages: entry.messages || 0
+        });
+      }
+    }
+
+    // تصفية سجل الحوادث حسب الفترة
+    const incidents = this.incidentLog.filter((item) => {
+      if (!cutoffKey) return true;
+      return String(item.timestamp || '').slice(0, 10) >= cutoffKey;
+    });
+
+    return {
+      period,
+      totals,
+      countries,
+      gameBreakdown,
+      timeline,
+      incidents: incidents.slice(0, 60)
+    };
+  }
+
+  destroy() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.saveNow();
+  }
+}
+
+module.exports = { AnalyticsStore };

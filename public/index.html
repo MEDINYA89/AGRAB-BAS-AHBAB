@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="أغراب بس أحباب — منصة دردشة عربية عشوائية فورية بدون تسجيل، مع حماية عالية ضد التسريب، فلاتر ذكية، و5 ألعاب تفاعلية مدمجة." />
+  <meta name="author" content="معاذ مبارك" />
+  <meta name="copyright" content="جميع الحقوق محفوظة © 2026 أغراب بس أحباب — برمجة وتطوير معاذ مبارك" />
+  <meta name="theme-color" content="#0b101d" />
+  <title>أغراب بس أحباب | دردشة عربية عشوائية بدون تسجيل</title>
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="bg-orb orb-cyan" aria-hidden="true"></div>
+  <div class="bg-orb orb-pink" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- الشريط العلوي -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="brandHomeBtn" role="button" tabindex="0" title="العودة للرئيسية">
+        <img src="/assets/logo-icon.png" alt="شعار أغراب بس أحباب" class="brand-icon" draggable="false" />
+        <div class="brand-text">
+          <span class="brand-name">أغراب بس أحباب</span>
+          <span class="brand-sub">دردشة عربية عشوائية • بلا أثر</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="securityModalBtn" class="icon-pill" type="button" title="سياسة الخصوصية والحماية">
+          <span class="pill-ico">🛡️</span>
+          <span class="pill-label">حماية عالية</span>
+        </button>
+
+        <button id="soundToggleBtn" class="icon-pill" type="button" title="تفعيل أو كتم المؤثرات الصوتية" aria-pressed="true">
+          <span id="soundIcon" class="pill-ico">🔊</span>
+        </button>
+
+        <div class="online-badge" title="عدد المتصلين الآن">
+          <span class="pulse-dot"></span>
+          <span>متصل الآن: <strong id="onlineCount">1</strong></span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- المحتوى الرئيسي -->
+  <main class="main-shell">
+    <!-- 1. شاشة البداية والإعدادات -->
+    <section id="landingView" class="landing-card glass">
+      <div class="hero-brand">
+        <img src="/assets/logo.jpg" alt="أغراب بس أحباب - دردشة عربية عشوائية" class="hero-logo" draggable="false" />
+        <div class="trust-pills">
+          <span class="trust-pill">🔒 بدون تسجيل</span>
+          <span class="trust-pill">🧹 صفر تخزين للرسائل</span>
+          <span class="trust-pill">🛡️ حجب الروابط والـ IP</span>
+          <span class="trust-pill">🎮 5 ألعاب مدمجة</span>
+        </div>
+      </div>
+
+      <p class="hero-desc">
+        تحدث فورياً مع غريب من عالمك العربي بضغطة زر واحدة. جميع الرسائل لحظية وتُمحى نهائياً فور إغلاق المحادثة، مع فلاتر ذكية وحماية صارمة ضد التسريب.
+      </p>
+
+      <!-- اختيار نوع الجلسة -->
+      <div class="section-block">
+        <label class="field-label">اختر أجواء المحادثة</label>
+        <div class="mode-grid" id="modeGrid" role="radiogroup" aria-label="أجواء المحادثة">
+          <button type="button" class="mode-btn active" data-mode="general">
+            <span class="mode-ico">💬</span>
+            <span class="mode-title">دردشة عامة</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="games">
+            <span class="mode-ico">🎮</span>
+            <span class="mode-title">ألعاب وتحديات</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="vent">
+            <span class="mode-ico">☕</span>
+            <span class="mode-title">فضفضة واستماع</span>
+          </button>
+          <button type="button" class="mode-btn" data-mode="deep">
+            <span class="mode-ico">🧠</span>
+            <span class="mode-title">نقاشات وأفكار</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- فلاتر الدولة ونطاق المطابقة -->
+      <div class="filters-grid">
+        <div class="field-group">
+          <label for="countrySelect" class="field-label">دولتك (تظهر للطرف الآخر)</label>
+          <select id="countrySelect" class="input-control">
+            <option value="ALL">🌍 الوطن العربي (عام)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="matchScopeSelect" class="field-label">نطاق البحث الذكي</label>
+          <select id="matchScopeSelect" class="input-control">
+            <option value="all">🌐 كل الدول العربية (أسرع)</option>
+            <option value="same_country">📍 دولتي أولاً ثم توسيع تلقائي</option>
+            <option value="same_country_locked">🔒 دولتي فقط (مطابقة صارمة)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- الاهتمامات المشتركة (حتى 3 وسوم) -->
+      <div class="section-block">
+        <div class="label-row">
+          <label for="tagInput" class="field-label">اهتمامات مشتركة (اختياري — حتى 3 اهتمامات)</label>
+          <span class="field-hint" id="tagsCounter">0 / 3</span>
+        </div>
+        <div class="tag-input-wrap">
+          <input
+            id="tagInput"
+            type="text"
+            maxlength="22"
+            placeholder="اكتب اهتماماً واضغط Enter (مثال: برمجة، كرة قدم، أفلام...)"
+            class="input-control"
+          />
+          <button id="addTagBtn" type="button" class="btn-secondary-sm">إضافة</button>
+        </div>
+        <div id="selectedTags" class="chips-wrap" aria-live="polite"></div>
+
+        <div class="quick-tags">
+          <button type="button" class="quick-chip" data-tag="فضفضة">#فضفضة</button>
+          <button type="button" class="quick-chip" data-tag="أفلام ومسلسلات">#أفلام_ومسلسلات</button>
+          <button type="button" class="quick-chip" data-tag="كرة قدم">#كرة_قدم</button>
+          <button type="button" class="quick-chip" data-tag="تقنية وبرمجة">#تقنية_وبرمجة</button>
+          <button type="button" class="quick-chip" data-tag="ألعاب فيديو">#ألعاب_فيديو</button>
+          <button type="button" class="quick-chip" data-tag="قهوة وسهر">#قهوة_وسهر</button>
+        </div>
+      </div>
+
+      <!-- درع الحماية من التسريب -->
+      <div class="privacy-toggle-box">
+        <div class="privacy-toggle-text">
+          <strong>🛡️ درع الحماية الصارم ضد التسريب</strong>
+          <span>يمنع تلقائياً تسريب أرقام الهواتف، الإيميلات، حسابات التواصل والروابط المشبوهة.</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="strictPrivacyToggle" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- مكان Cloudflare Turnstile (يظهر فقط عند التفعيل في الإنتاج) -->
+      <div id="turnstileContainer" class="turnstile-box hidden"></div>
+
+      <!-- زر البدء -->
+      <button id="startChatBtn" type="button" class="btn-primary-hero">
+        <span>ابدأ الدردشة الآن</span>
+        <span class="btn-arrow">🚀</span>
+      </button>
+
+      <p class="legal-note">
+        بالنقر على «ابدأ الدردشة» تقرّ بأن عمرك 18 عاماً أو أكثر وتلتزم بالآداب العامة واحترام الآخرين.
+      </p>
+    </section>
+
+    <!-- 2. شاشة المحادثة والألعاب -->
+    <section id="chatView" class="chat-shell glass hidden" aria-label="غرفة الدردشة">
+      <!-- رأس الغرفة -->
+      <div class="chat-header">
+        <div class="partner-info">
+          <div class="partner-avatar" id="partnerAvatar">👤</div>
+          <div class="partner-meta">
+            <div class="partner-title-row">
+              <h2 id="partnerTitle">جاري البحث عن غريب...</h2>
+              <span id="modeBadge" class="mini-badge hidden"></span>
+              <span id="shieldBadge" class="mini-badge badge-shield hidden" title="درع الخصوصية مفعّل">🛡️ درع نشط</span>
+            </div>
+            <p id="partnerSub">نبحث لك عن أفضل تطابق متاح الآن</p>
+          </div>
+        </div>
+
+        <div class="chat-controls">
+          <button id="panicExitBtn" type="button" class="ctrl-btn ctrl-ghost" title="خروج فوري ومسح المحادثة (Esc)">
+            🧹 خروج
+          </button>
+          <button id="reportBtn" type="button" class="ctrl-btn ctrl-danger" disabled title="إبلاغ وحظر إعادة المطابقة">
+            🚩 إبلاغ
+          </button>
+          <button id="skipBtn" type="button" class="ctrl-btn ctrl-warn">
+            التالي ⏭️
+          </button>
+        </div>
+      </div>
+
+      <!-- شريط الألعاب السريعة الخمسة -->
+      <div id="gamesBar" class="games-bar hidden">
+        <span class="games-label">🎮 ألعاب كسر الجليد:</span>
+        <div class="games-scroll">
+          <button type="button" class="game-pill" data-game="icebreaker">💡 سؤال كسر جليد</button>
+          <button type="button" class="game-pill" data-game="wyr">🎲 لو خيروك</button>
+          <button type="button" class="game-pill" data-game="rps">✊ حجر ورقة مقص</button>
+          <button type="button" class="game-pill" data-game="ttt">❌ إكس أو</button>
+          <button type="button" class="game-pill" data-game="c4">🔴 أربعة في صف</button>
+        </div>
+      </div>
+
+      <!-- منطقة الرسائل والألعاب -->
+      <div id="messagesContainer" class="messages-area" role="log" aria-live="polite"></div>
+
+      <!-- مؤشر الكتابة -->
+      <div id="typingIndicator" class="typing-bar hidden">
+        <span class="typing-dots"><span></span><span></span><span></span></span>
+        <span>الطرف الآخر يكتب الآن...</span>
+      </div>
+
+      <!-- نموذج الإرسال -->
+      <form id="chatForm" class="chat-input-bar">
+        <input
+          id="messageInput"
+          type="text"
+          autocomplete="off"
+          maxlength="800"
+          disabled
+          placeholder="اكتب رسالتك هنا... (اضغط Esc للمسح والخروج السريع)"
+          class="chat-input"
+        />
+        <button id="sendBtn" type="submit" disabled class="btn-send">إرسال</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- تذييل الحقوق والمطوّر -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span>© 2026 <strong>أغراب بس أحباب</strong> — جميع الحقوق محفوظة</span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="dev-credit">برمجة وتطوير <strong class="dev-name">معاذ مبارك</strong></span>
+    </div>
+  </footer>
+
+  <!-- نافذة تفاصيل الحماية ومنع التسريب -->
+  <div id="securityModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="securityModalTitle">
+    <div class="modal-card glass">
+      <div class="modal-header">
+        <h3 id="securityModalTitle">🛡️ منظومة الحماية ومنع التسريب</h3>
+        <button id="closeSecurityModalBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
+      </div>
+      <ul class="security-list">
+        <li><strong>صفر تسريب لعنوان IP:</strong> جميع الرسائل تمر عبر الخادم فقط (لا يوجد اتصال مباشر P2P/WebRTC بين المستخدمين).</li>
+        <li><strong>صفر تخزين وصفر سجلات:</strong> لا تُحفظ أي رسالة في قاعدة بيانات أو ملفات Log، وتُمسح نهائياً فور انتهاء المحادثة.</li>
+        <li><strong>درع البيانات الشخصية:</strong> يحجب الروابط المشبوهة ويخفي تلقائياً أرقام الهواتف والإيميلات وحسابات التواصل لمنع الاستدراج أو التسريب.</li>
+        <li><strong>فلتر عربي ذكي:</strong> يطبّع النص العربي ويكتشف محاولات التحايل بالتشكيل أو الرموز لمنع الإساءة والسبام.</li>
+        <li><strong>حظر فوري مشفّر:</strong> عند الإبلاغ يُحظر المسيء باستخدام بصمة مشفّرة مؤقتة (HMAC-SHA256) تتجدد يومياً دون حفظ IP الحقيقي.</li>
+        <li><strong>مسح سريع بالزر Esc:</strong> اضغط زر <code>Esc</code> في أي لحظة لمغادرة المحادثة ومسح الشاشة فوراً.</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- إشعار عائم (Toast) -->
+  <div id="toastHost" class="toast-host" aria-live="assertive"></div>
+
+  <!-- نافذة تأكيد الإبلاغ بدون alert/confirm المزعجة -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+    <div class="modal-card modal-sm glass">
+      <div class="modal-header">
+        <h3 id="reportModalTitle">🚩 الإبلاغ عن مستخدم</h3>
+        <button id="cancelReportBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="modal-desc">
+        هل تريد إنهاء المحادثة والإبلاغ عن هذا المستخدم؟ لن يتم ربطك به مجدداً، وتؤدي البلاغات المتكررة لتقييد جلسته تلقائياً.
+      </p>
+      <div class="modal-actions">
+        <button id="confirmReportBtn" type="button" class="ctrl-btn ctrl-danger">تأكيد الإبلاغ والحظر</button>
+        <button id="dismissReportBtn" type="button" class="ctrl-btn ctrl-ghost">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/audio.js"></script>
+  <script src="/js/gamesUI.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

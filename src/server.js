@@ -1,0 +1,771 @@
+'use strict';
+
+/**
+ * خادم منصة «أغراب بس أحباب» — Express + Socket.io + لوحة التحكم + منظومة الحماية
+ * جميع الحقوق محفوظة © 2026 أغراب بس أحباب — برمجة وتطوير معاذ مبارك
+ */
+
+const express = require('express');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const helmet = require('helmet');
+const { Server } = require('socket.io');
+
+const config = require('./config');
+const {
+  extractClientIp,
+  hashClientIp,
+  detectCountryFromHeaders,
+  generateEphemeralSessionId,
+  verifyTurnstileToken
+} = require('./security/identity');
+const {
+  issueClientToken,
+  verifyClientToken,
+  isAllowedOriginUrl,
+  createAntiCloneMiddleware
+} = require('./security/antiClone');
+const {
+  safeComparePassword,
+  createAdminSessionToken,
+  checkLoginLockout,
+  recordFailedLogin,
+  clearLoginAttempts,
+  isAuthenticatedAdmin,
+  setAdminCookie,
+  clearAdminCookie
+} = require('./security/adminAuth');
+const { RateLimiter } = require('./security/rateLimiter');
+const { inspectAndSanitizeMessage } = require('./security/contentFilter');
+const { Matchmaker } = require('./matchmaking/matcher');
+const { GameEngine } = require('./games/gameEngine');
+const { AnalyticsStore } = require('./analytics/store');
+
+function createAppServer() {
+  const app = express();
+  app.disable('x-powered-by');
+
+  if (config.TRUST_PROXY) {
+    app.set('trust proxy', 1);
+  }
+
+  const rateLimiter = new RateLimiter();
+  const matchmaker = new Matchmaker();
+  const gameEngine = new GameEngine();
+  const analytics = new AnalyticsStore();
+
+  // --- ترويسات أمنية صارمة ومنع التسريب (Helmet + Strict CSP) ---
+  const connectSources = ["'self'", 'ws:', 'wss:', ...config.ALLOWED_ORIGINS];
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
+          styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+          imgSrc: ["'self'", 'data:'],
+          connectSrc: connectSources,
+          frameSrc: ['https://challenges.cloudflare.com'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"],
+          upgradeInsecureRequests: config.IS_PROD ? [] : null
+        }
+      },
+      referrerPolicy: { policy: 'no-referrer' },
+      crossOriginEmbedderPolicy: false
+    })
+  );
+
+  app.use(express.json({ limit: '16kb' }));
+
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    next();
+  });
+
+  app.use(
+    createAntiCloneMiddleware({
+      isEnabled: () => analytics.settings.antiCloneEnabled,
+      onBlocked: (req, note) => {
+        const ipHash = hashClientIp(extractClientIp(req));
+        const country = detectCountryFromHeaders(req.headers).code;
+        analytics.recordIncident('clone_blocked', { ipHash, country, note });
+      }
+    })
+  );
+
+  // CORS صارم للمسارات البرمجية
+  app.use('/api', (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && config.ALLOWED_ORIGINS.length > 0) {
+      if (config.ALLOWED_ORIGINS.includes(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Vary', 'Origin');
+      } else {
+        return res.status(403).json({ error: 'Origin not allowed' });
+      }
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Robots-Tag', 'noindex, noarchive, nosnippet');
+    next();
+  });
+
+  // نقطة فحص الصحة لمنصات الاستضافة المجانية
+  app.get('/health', (_req, res) => {
+    res.status(200).json({
+      status: 'ok',
+      uptimeSec: Math.floor(process.uptime())
+    });
+  });
+
+  // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع
+  app.get('/api/config', (req, res) => {
+    const detectedCountry = detectCountryFromHeaders(req.headers);
+    const ipHash = hashClientIp(extractClientIp(req));
+    const clientToken = issueClientToken(ipHash, req.headers['user-agent']);
+
+    analytics.recordVisit(ipHash, detectedCountry.code);
+
+    res.json({
+      detectedCountry,
+      countries: config.ARAB_COUNTRIES,
+      modes: config.CHAT_MODES,
+      turnstileSiteKey: config.TURNSTILE_SITE_KEY || null,
+      maxMessageLength: config.RATE_LIMITS.maxMessageLength,
+      clientToken,
+      maintenanceMode: analytics.settings.maintenanceMode,
+      maintenanceMessage: analytics.settings.maintenanceMessage,
+      piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled
+    });
+  });
+
+  // =========================================================================
+  // مسارات لوحة التحكم الإدارية (/admin و /api/admin/*)
+  // =========================================================================
+  const distPublicDir = path.join(__dirname, '..', 'dist', 'public');
+  const rawPublicDir = path.join(__dirname, '..', 'public');
+  const staticDir = config.IS_PROD && fs.existsSync(distPublicDir) ? distPublicDir : rawPublicDir;
+
+  app.get('/admin', (_req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cache-Control', 'no-store');
+    res.sendFile(path.join(staticDir, 'admin.html'));
+  });
+
+  app.post('/api/admin/login', (req, res) => {
+    const ipHash = hashClientIp(extractClientIp(req));
+    const lock = checkLoginLockout(ipHash);
+    if (lock.locked) {
+      return res.status(429).json({
+        ok: false,
+        error: `تم قفل تسجيل الدخول مؤقتاً بسبب محاولات خاطئة متكررة. حاول بعد ${lock.remainingMin} دقيقة.`
+      });
+    }
+
+    const password = req.body && req.body.password;
+    if (!safeComparePassword(password, config.ADMIN_PASSWORD)) {
+      recordFailedLogin(ipHash);
+      return res.status(401).json({ ok: false, error: 'كلمة المرور غير صحيحة.' });
+    }
+
+    clearLoginAttempts(ipHash);
+    const token = createAdminSessionToken();
+    setAdminCookie(res, token);
+    return res.json({
+      ok: true,
+      usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT
+    });
+  });
+
+  app.post('/api/admin/logout', (_req, res) => {
+    clearAdminCookie(res);
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/admin/session', (req, res) => {
+    res.json({
+      authenticated: isAuthenticatedAdmin(req),
+      usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT
+    });
+  });
+
+  function requireAdmin(req, res, next) {
+    if (!isAuthenticatedAdmin(req)) {
+      return res.status(401).json({ ok: false, error: 'غير مصرح. يرجى تسجيل الدخول أولاً.' });
+    }
+    return next();
+  }
+
+  // خادم HTTP + Socket.io (نعرّفه قبل مسار بث الإعلانات حتى يتمكن المشرف من البث المباشر)
+  const server = http.createServer(app);
+
+  const io = new Server(server, {
+    maxHttpBufferSize: 16 * 1024,
+    pingTimeout: 20000,
+    pingInterval: 25000,
+    cors: {
+      origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        if (config.ALLOWED_ORIGINS.length === 0) return callback(null, true);
+        if (config.ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+        return callback(new Error('CORS_NOT_ALLOWED'));
+      },
+      methods: ['GET', 'POST']
+    }
+  });
+
+  app.get('/api/admin/overview', requireAdmin, (req, res) => {
+    const allowedPeriods = ['today', '7d', '30d', 'all'];
+    const period = allowedPeriods.includes(req.query.period) ? req.query.period : 'today';
+    const report = analytics.getReportForPeriod(period);
+
+    res.json({
+      ok: true,
+      usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT,
+      live: {
+        online: io.engine.clientsCount,
+        activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
+        waitingQueue: matchmaker.getQueueLength(),
+        activeBans: rateLimiter.listActiveBans().length,
+        uptimeSec: Math.floor(process.uptime())
+      },
+      report,
+      settings: analytics.settings,
+      bans: rateLimiter.listActiveBans(),
+      countriesMeta: config.ARAB_COUNTRIES
+    });
+  });
+
+  app.post('/api/admin/settings', requireAdmin, (req, res) => {
+    const updated = analytics.updateSettings(req.body || {});
+    io.emit('platform_policy_update', {
+      maintenanceMode: updated.maintenanceMode,
+      maintenanceMessage: updated.maintenanceMessage,
+      piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled
+    });
+    res.json({ ok: true, settings: updated });
+  });
+
+  app.post('/api/admin/bans/unban', requireAdmin, (req, res) => {
+    const ipHash = req.body && req.body.ipHash;
+    if (ipHash === 'ALL') {
+      const cleared = rateLimiter.clearAllBans();
+      return res.json({ ok: true, cleared, bans: rateLimiter.listActiveBans() });
+    }
+    const removed = rateLimiter.unban(String(ipHash || ''));
+    return res.json({ ok: true, removed, bans: rateLimiter.listActiveBans() });
+  });
+
+  app.post('/api/admin/broadcast', requireAdmin, (req, res) => {
+    const message = String((req.body && req.body.message) || '').trim().slice(0, 260);
+    if (!message) {
+      return res.status(400).json({ ok: false, error: 'يرجى كتابة نص الإعلان أولاً.' });
+    }
+    io.emit('admin_broadcast', {
+      text: message,
+      time: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })
+    });
+    return res.json({ ok: true, sentTo: io.engine.clientsCount });
+  });
+
+  app.get('/api/admin/export', requireAdmin, (req, res) => {
+    const allowedPeriods = ['today', '7d', '30d', 'all'];
+    const period = allowedPeriods.includes(req.query.period) ? req.query.period : '7d';
+    const format = req.query.format === 'csv' ? 'csv' : 'json';
+    const report = analytics.getReportForPeriod(period);
+
+    if (format === 'csv') {
+      const header = 'التاريخ,الزيارات,المطابقات,الرسائل\n';
+      const rows = report.timeline
+        .map((r) => `${r.date},${r.visits},${r.matches},${r.messages}`)
+        .join('\n');
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="aghrab-report-${period}.csv"`);
+      return res.send(`\uFEFF${header}${rows}\n`);
+    }
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="aghrab-report-${period}.json"`);
+    return res.send(JSON.stringify(report, null, 2));
+  });
+
+  // تقديم ملفات الواجهة الثابتة
+  app.use(
+    express.static(staticDir, {
+      etag: true,
+      dotfiles: 'ignore',
+      maxAge: config.IS_PROD ? '1h' : 0
+    })
+  );
+
+  // =========================================================================
+  // منطق الاتصال اللحظي Socket.io
+  // =========================================================================
+  function broadcastStats() {
+    io.emit('platform_stats', {
+      online: io.engine.clientsCount,
+      waiting: matchmaker.getQueueLength()
+    });
+  }
+
+  function emitMatchResult(match) {
+    const { roomId, seeker, partner, commonTags, mode, strictPrivacy, wasRelaxed } = match;
+    const seekerSocket = io.sockets.sockets.get(seeker.socketId);
+    const partnerSocket = io.sockets.sockets.get(partner.socketId);
+
+    if (!seekerSocket || !partnerSocket) {
+      matchmaker.leaveRoom(seeker.socketId);
+      if (seekerSocket) seekerSocket.emit('waiting', { message: 'جاري البحث عن متصل آخر...' });
+      if (partnerSocket) partnerSocket.emit('waiting', { message: 'جاري البحث عن متصل آخر...' });
+      return;
+    }
+
+    seekerSocket.join(roomId);
+    partnerSocket.join(roomId);
+    analytics.recordMatch();
+
+    const modeInfo = config.CHAT_MODES[mode] || config.CHAT_MODES.general;
+
+    seekerSocket.emit('matched', {
+      partnerCountry: partner.country,
+      commonTags,
+      mode: modeInfo,
+      strictPrivacy,
+      wasRelaxed
+    });
+
+    partnerSocket.emit('matched', {
+      partnerCountry: seeker.country,
+      commonTags,
+      mode: modeInfo,
+      strictPrivacy,
+      wasRelaxed
+    });
+
+    broadcastStats();
+  }
+
+  function disconnectFromCurrentRoom(socket, notifyPartner = true, reasonText = null) {
+    const roomInfo = matchmaker.leaveRoom(socket.id);
+    if (!roomInfo) {
+      broadcastStats();
+      return;
+    }
+
+    socket.leave(roomInfo.roomId);
+    gameEngine.clearRoom(roomInfo.roomId);
+
+    const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+    if (partnerSocket) {
+      partnerSocket.leave(roomInfo.roomId);
+      if (notifyPartner) {
+        partnerSocket.emit('partner_disconnected', {
+          reason: reasonText || 'غادر الطرف الآخر المحادثة.'
+        });
+      }
+    }
+    broadcastStats();
+  }
+
+  const relaxInterval = setInterval(() => {
+    const relaxedMatches = matchmaker.sweepRelaxedMatches();
+    for (const m of relaxedMatches) {
+      emitMatchResult(m);
+    }
+  }, 2000);
+  if (typeof relaxInterval.unref === 'function') {
+    relaxInterval.unref();
+  }
+
+  // --- Middleware أمني قبل قبول اتصال Socket.io ---
+  io.use((socket, next) => {
+    const origin = socket.handshake.headers.origin;
+    const host = socket.handshake.headers.host;
+    if (origin && !isAllowedOriginUrl(origin, host)) {
+      return next(new Error('نطاق غير مصرح له بالاتصال بالخادم.'));
+    }
+
+    const rawIp = extractClientIp(socket.handshake);
+    const ipHash = hashClientIp(rawIp);
+
+    const token = socket.handshake.auth && socket.handshake.auth.token;
+    const tokenCheck = verifyClientToken(token, ipHash, socket.handshake.headers['user-agent']);
+    if (!tokenCheck.valid) {
+      return next(new Error(tokenCheck.reason));
+    }
+
+    const reg = rateLimiter.registerConnection(ipHash);
+    if (!reg.allowed) {
+      return next(new Error(reg.reason));
+    }
+
+    socket.data.ipHash = ipHash;
+    socket.data.sessionId = generateEphemeralSessionId();
+    socket.data.detectedCountry = detectCountryFromHeaders(socket.handshake.headers);
+    socket.data.verifiedHuman = !config.TURNSTILE_SECRET_KEY;
+    socket.data._tempTurnstileIp = config.TURNSTILE_SECRET_KEY ? rawIp : null;
+
+    next();
+  });
+
+  io.on('connection', (socket) => {
+    broadcastStats();
+
+    socket.on('verify_human', async (token, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (socket.data.verifiedHuman) {
+        return done({ ok: true });
+      }
+      const res = await verifyTurnstileToken(token, socket.data._tempTurnstileIp);
+      if (res.success) {
+        socket.data.verifiedHuman = true;
+        socket.data._tempTurnstileIp = null;
+        return done({ ok: true });
+      }
+      return done({ ok: false, error: res.reason });
+    });
+
+    socket.on('start_search', (payload = {}) => {
+      if (analytics.settings.maintenanceMode) {
+        return socket.emit('system_notice', {
+          level: 'warn',
+          text: `🚧 ${analytics.settings.maintenanceMessage}`
+        });
+      }
+
+      const rate = rateLimiter.checkActionRate(socket.id);
+      if (!rate.allowed) {
+        return socket.emit('system_notice', { level: 'warn', text: rate.reason });
+      }
+      if (!socket.data.verifiedHuman) {
+        return socket.emit('system_notice', {
+          level: 'error',
+          text: 'يرجى إكمال التحقق الأمني قبل بدء الدردشة.'
+        });
+      }
+
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return socket.emit('system_notice', {
+          level: 'error',
+          text: 'حساب جلستك مقيد مؤقتاً بسبب بلاغات متكررة.'
+        });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+
+      const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      const matchScope = payload.matchScope === 'same_country' ? 'same_country' : 'all';
+      const lockCountry = Boolean(payload.lockCountry);
+      const mode = config.sanitizeMode(payload.mode);
+      const tags = config.sanitizeTags(payload.tags);
+      const strictPrivacy =
+        payload.strictPrivacy !== undefined
+          ? Boolean(payload.strictPrivacy)
+          : analytics.settings.piiShieldDefaultEnabled;
+
+      const seeker = {
+        socketId: socket.id,
+        ipHash: socket.data.ipHash,
+        country,
+        matchScope,
+        lockCountry,
+        mode,
+        tags,
+        strictPrivacy,
+        joinedAt: Date.now()
+      };
+
+      socket.data.lastPrefs = seeker;
+
+      const result = matchmaker.enqueueOrMatch(seeker);
+      if (result.matched) {
+        emitMatchResult(result);
+      } else {
+        socket.emit('waiting', {
+          mode: config.CHAT_MODES[mode],
+          country,
+          tags,
+          matchScope
+        });
+        broadcastStats();
+      }
+    });
+
+    socket.on('cancel_search', () => {
+      disconnectFromCurrentRoom(socket, true);
+    });
+
+    socket.on('send_message', (rawText, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) {
+        return done({ ok: false, error: 'لست متصلاً بشخص حالياً.' });
+      }
+
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) {
+        socket.emit('system_notice', { level: 'warn', text: rate.reason });
+        return done({ ok: false, error: rate.reason });
+      }
+
+      const check = inspectAndSanitizeMessage(rawText, {
+        strictPrivacy: roomInfo.strictPrivacy && analytics.settings.piiShieldDefaultEnabled,
+        profanityFilter: analytics.settings.profanityFilterEnabled,
+        blockLinks: analytics.settings.linkBlockerEnabled,
+        customBannedWords: analytics.settings.customBannedWords
+      });
+
+      if (!check.allowed) {
+        if (check.violationType === 'profanity_blocked' || check.violationType === 'link_blocked') {
+          analytics.recordIncident(check.violationType, {
+            ipHash: socket.data.ipHash,
+            country: (socket.data.lastPrefs && socket.data.lastPrefs.country.code) || 'ALL',
+            note: check.violationType === 'link_blocked' ? 'حجب رابط خارجي' : 'حجب كلمة مسيئة'
+          });
+        }
+        socket.emit('system_notice', { level: 'warn', text: check.blockedReason });
+        return done({ ok: false, error: check.blockedReason });
+      }
+
+      if (check.piiRedacted) {
+        analytics.recordIncident('pii_redacted', {
+          ipHash: socket.data.ipHash,
+          country: (socket.data.lastPrefs && socket.data.lastPrefs.country.code) || 'ALL',
+          note: 'إخفاء بيانات شخصية لحماية المستخدم'
+        });
+      }
+
+      analytics.recordMessage();
+
+      const timestamp = new Date().toLocaleTimeString('ar-EG', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+
+      socket.to(roomInfo.roomId).emit('receive_message', {
+        text: check.cleanedText,
+        time: timestamp
+      });
+
+      if (check.warnings && check.warnings.length > 0) {
+        socket.emit('system_notice', {
+          level: 'info',
+          text: `🛡️ ${check.warnings.join(' ')}`
+        });
+      }
+
+      return done({
+        ok: true,
+        cleanedText: check.cleanedText,
+        time: timestamp
+      });
+    });
+
+    socket.on('typing', (isTyping) => {
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (roomInfo) {
+        socket.to(roomInfo.roomId).emit('partner_typing', Boolean(isTyping));
+      }
+    });
+
+    socket.on('skip', () => {
+      const rate = rateLimiter.checkActionRate(socket.id);
+      if (!rate.allowed) {
+        return socket.emit('system_notice', { level: 'warn', text: rate.reason });
+      }
+      disconnectFromCurrentRoom(socket, true, 'انتقل الطرف الآخر إلى محادثة جديدة.');
+
+      const prefs = socket.data.lastPrefs;
+      if (!prefs) {
+        return socket.emit('waiting', { mode: config.CHAT_MODES.general });
+      }
+
+      const freshSeeker = { ...prefs, joinedAt: Date.now() };
+      const result = matchmaker.enqueueOrMatch(freshSeeker);
+      if (result.matched) {
+        emitMatchResult(result);
+      } else {
+        socket.emit('waiting', {
+          mode: config.CHAT_MODES[freshSeeker.mode],
+          country: freshSeeker.country,
+          tags: freshSeeker.tags,
+          matchScope: freshSeeker.matchScope
+        });
+        broadcastStats();
+      }
+    });
+
+    socket.on('report', () => {
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+
+      matchmaker.blockPair(socket.data.ipHash, roomInfo.partnerIpHash);
+      const reportOutcome = rateLimiter.recordReport(socket.data.ipHash, roomInfo.partnerIpHash);
+
+      analytics.recordIncident('report', {
+        ipHash: roomInfo.partnerIpHash,
+        country: (socket.data.lastPrefs && socket.data.lastPrefs.country.code) || 'ALL',
+        note: reportOutcome.bannedNow ? 'بلاغ أدى لحظر مؤقت تلقائي' : 'بلاغ مستخدم داخل محادثة'
+      });
+
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      disconnectFromCurrentRoom(socket, true, 'تم إنهاء المحادثة من قِبل الطرف الآخر.');
+
+      if (reportOutcome.bannedNow && partnerSocket) {
+        partnerSocket.emit('system_notice', {
+          level: 'error',
+          text: 'تم تقييد جلستك مؤقتاً بسبب تلقي عدة بلاغات مخالفة.'
+        });
+        partnerSocket.disconnect(true);
+      }
+
+      socket.emit('reported_success', {
+        text: '🚫 تم تسجيل البلاغ وحظر هذا المستخدم من الظهور لك مجدداً.'
+      });
+    });
+
+    // الألعاب الخمسة
+    socket.on('game_start', (gameType) => {
+      const rate = rateLimiter.checkActionRate(socket.id);
+      if (!rate.allowed) {
+        return socket.emit('system_notice', { level: 'warn', text: rate.reason });
+      }
+
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+
+      if (['icebreaker', 'wyr', 'rps', 'ttt', 'c4'].includes(gameType)) {
+        analytics.recordGame(gameType);
+      }
+
+      if (gameType === 'icebreaker') {
+        const card = gameEngine.triggerIcebreaker(roomInfo.roomId);
+        io.to(roomInfo.roomId).emit('game_event', card);
+      } else if (gameType === 'wyr') {
+        const card = gameEngine.startWouldYouRather(roomInfo.roomId);
+        io.to(roomInfo.roomId).emit('game_event', card);
+      } else if (gameType === 'rps') {
+        const card = gameEngine.startRPS(roomInfo.roomId);
+        io.to(roomInfo.roomId).emit('game_event', card);
+      } else if (gameType === 'ttt') {
+        const payload = gameEngine.startTicTacToe(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
+        io.to(payload.xSocketId).emit('game_event', payload.forX);
+        io.to(payload.oSocketId).emit('game_event', payload.forO);
+      } else if (gameType === 'c4') {
+        const payload = gameEngine.startConnectFour(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
+        io.to(payload.rSocketId).emit('game_event', payload.forR);
+        io.to(payload.ySocketId).emit('game_event', payload.forY);
+      }
+    });
+
+    socket.on('game_move', (payload = {}) => {
+      const rate = rateLimiter.checkActionRate(socket.id);
+      if (!rate.allowed) return;
+
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+
+      const { type, gameId, move } = payload;
+
+      if (type === 'wyr') {
+        const res = gameEngine.voteWouldYouRather(
+          roomInfo.roomId,
+          socket.id,
+          roomInfo.partnerSocketId,
+          gameId,
+          move
+        );
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        if (res.resolved) {
+          socket.emit('game_update', { type: 'wyr_result', gameId, ...res.forMe });
+          io.to(roomInfo.partnerSocketId).emit('game_update', {
+            type: 'wyr_result',
+            gameId,
+            ...res.forPartner
+          });
+        } else {
+          socket.emit('game_update', { type: 'wyr_waiting', gameId });
+        }
+      } else if (type === 'rps') {
+        const res = gameEngine.playRPS(
+          roomInfo.roomId,
+          socket.id,
+          roomInfo.partnerSocketId,
+          gameId,
+          move
+        );
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        if (res.resolved) {
+          socket.emit('game_update', { type: 'rps_result', gameId, ...res.forMe });
+          io.to(roomInfo.partnerSocketId).emit('game_update', {
+            type: 'rps_result',
+            gameId,
+            ...res.forPartner
+          });
+        } else {
+          socket.emit('game_update', { type: 'rps_waiting', gameId });
+        }
+      } else if (type === 'ttt') {
+        const res = gameEngine.playTicTacToe(roomInfo.roomId, socket.id, gameId, move);
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        const p = res.payload;
+        io.to(p.xSocketId).emit('game_update', p.forX);
+        io.to(p.oSocketId).emit('game_update', p.forO);
+      } else if (type === 'c4') {
+        const res = gameEngine.playConnectFour(roomInfo.roomId, socket.id, gameId, move);
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        const p = res.payload;
+        io.to(p.rSocketId).emit('game_update', p.forR);
+        io.to(p.ySocketId).emit('game_update', p.forY);
+      }
+    });
+
+    socket.on('disconnect', () => {
+      disconnectFromCurrentRoom(socket, true);
+      rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
+      broadcastStats();
+    });
+  });
+
+  app.use((_err, _req, res, _next) => {
+    res.status(500).json({ error: 'حدث خطأ غير متوقع في الخادم.' });
+  });
+
+  function close() {
+    clearInterval(relaxInterval);
+    rateLimiter.destroy();
+    analytics.destroy();
+    return new Promise((resolve) => {
+      io.close(() => {
+        server.close(() => resolve());
+      });
+    });
+  }
+
+  return { app, server, io, analytics, rateLimiter, close };
+}
+
+if (require.main === module) {
+  const { server, close } = createAppServer();
+  server.listen(config.PORT, () => {
+    console.log(`🚀 أغراب بس أحباب يعمل الآن على http://localhost:${config.PORT} (${config.NODE_ENV})`);
+    console.log(`📊 لوحة التحكم الإدارية: http://localhost:${config.PORT}/admin`);
+    if (config.ADMIN_PASSWORD_IS_DEFAULT) {
+      console.log(`🔑 كلمة مرور لوحة التحكم الافتراضية للتجربة المحلية: ${config.ADMIN_PASSWORD} (غيّرها عبر ADMIN_PASSWORD عند النشر!)`);
+    }
+  });
+
+  const gracefulShutdown = async () => {
+    await close();
+    process.exit(0);
+  };
+  process.on('SIGTERM', gracefulShutdown);
+  process.on('SIGINT', gracefulShutdown);
+}
+
+module.exports = { createAppServer };
