@@ -1949,37 +1949,267 @@ select {
   color: transparent;
 }
 
-/* ================= التجاوب مع الهواتف ================= */
+/* ================= التجاوب الكامل مع الهواتف (Mobile-First Polish) ================= */
 @media (max-width: 640px) {
+  .topbar-inner {
+    padding: 8px 12px;
+  }
+  .brand-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .brand-name {
+    font-size: 0.94rem;
+  }
+  .brand-sub,
   .pill-label {
     display: none;
   }
-  .brand-sub {
-    display: none;
+  .online-badge {
+    padding: 5px 10px;
+    font-size: 0.72rem;
   }
-  .landing-card {
-    padding: 20px 16px;
+  .main-shell {
+    min-height: calc(100dvh - 56px);
+    padding: 10px 8px 14px;
+    align-items: stretch;
   }
-  .hero-logo {
-    width: 136px;
-    height: 136px;
+
+  /* شاشة البداية متناسقة في شاشة جوال واحدة */
+  .landing-compact {
+    margin: auto 0;
+    padding: 16px 14px 14px;
+    gap: 12px;
+    border-radius: 20px;
   }
-  .mode-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .hero-logo-sm {
+    width: 92px;
+    height: 92px;
+    border-radius: 20px;
+  }
+  .hero-tagline {
+    font-size: 0.75rem;
   }
   .filters-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
   }
+  .input-control,
+  .chat-input {
+    font-size: 16px; /* يمنع التكبير التلقائي المزعج في iOS Safari */
+    padding: 10px 11px;
+  }
+  .dual-cta-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .action-tile {
+    padding: 16px 10px;
+    border-radius: 16px;
+    gap: 4px;
+  }
+  .tile-icon {
+    font-size: 1.65rem;
+  }
+  .tile-title {
+    font-size: 0.9rem;
+  }
+  .tile-sub {
+    font-size: 0.69rem;
+  }
+  .tile-badge {
+    top: 7px;
+    left: 7px;
+    font-size: 0.64rem;
+    padding: 2px 7px;
+  }
+
+  /* شاشة المحادثة والديوانية بملء ارتفاع الشاشة الديناميكي (100dvh) */
   .chat-shell {
-    height: calc(100vh - 82px);
-    border-radius: 18px;
+    height: calc(100dvh - 76px);
+    min-height: 0;
+    max-height: none;
+    border-radius: 16px;
+  }
+  .chat-header {
+    padding: 9px 11px;
+    gap: 8px;
+  }
+  .partner-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+  .partner-meta h2 {
+    font-size: 0.88rem;
+  }
+  .partner-meta p {
+    font-size: 0.7rem;
+  }
+  .chat-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ctrl-btn {
+    padding: 7px 10px;
+    font-size: 0.75rem;
+    flex: 1;
+    text-align: center;
+  }
+  .diwaniya-switch-select {
+    max-width: 135px;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+
+  /* شريط الألعاب السبعة في سطر واحد قابل للسحب بالإصبع على الجوال */
+  .games-bar {
+    padding: 7px 10px;
+    flex-wrap: nowrap;
+    gap: 7px;
+  }
+  .games-label {
+    display: none;
+  }
+  .games-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    padding-bottom: 2px;
+  }
+  .game-pill {
+    padding: 6px 11px;
+    font-size: 0.74rem;
+    flex-shrink: 0;
+  }
+
+  /* منطقة الرسائل والفقاعات */
+  .messages-area {
+    padding: 11px 10px;
+    gap: 8px;
+  }
+  .msg-row {
+    max-width: 88%;
+  }
+  .msg-bubble {
+    padding: 9px 12px;
+    font-size: 0.88rem;
+  }
+  .chat-img-wrap {
+    max-width: 210px;
+  }
+  .chat-audio-wrap {
+    min-width: 190px;
+  }
+
+  /* شريط الإدخال: سطر كامل للكتابة + سطر مريح لأزرار الوسائط */
+  .chat-input-bar {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "input send"
+      "tools tools";
+    gap: 7px;
+    padding: 9px 10px calc(9px + env(safe-area-inset-bottom, 0px));
+  }
+  .chat-input {
+    grid-area: input;
+    min-width: 0;
+  }
+  .btn-send {
+    grid-area: send;
+    padding: 0 16px;
+    height: 44px;
+    font-size: 0.86rem;
+  }
+  .media-tools-row {
+    grid-area: tools;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+  .media-icon-btn {
+    width: 40px;
+    height: 36px;
+    font-size: 1.05rem;
+  }
+  .emoji-popover {
+    bottom: 108px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  /* الألعاب التفاعلية متجاوبة 100% مع عرض الجوال */
+  .game-card,
+  .game-card-wide {
+    padding: 12px 10px;
+    border-radius: 16px;
+  }
+  .ttt-grid {
+    grid-template-columns: repeat(3, 64px);
+    gap: 6px;
+  }
+  .ttt-cell {
+    width: 64px;
+    height: 64px;
+    font-size: 1.45rem;
+  }
+  .c4-wrap {
+    width: 100%;
   }
   .c4-drop-row,
   .c4-board {
-    grid-template-columns: repeat(7, 32px);
+    width: 100%;
+    max-width: 280px;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
   }
   .c4-cell {
-    width: 32px;
-    height: 32px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+  }
+  .chess-board {
+    max-width: 100%;
+  }
+  .chess-sq {
+    font-size: clamp(1.05rem, 5.2vw, 1.45rem);
+  }
+  .play-card {
+    width: 46px;
+    height: 66px;
+  }
+  .card-back {
+    width: 34px;
+    height: 48px;
+  }
+
+  /* النوافذ المنبثقة */
+  .modal-card {
+    padding: 16px 14px;
+    border-radius: 18px;
+  }
+  .diwaniya-country-grid {
+    grid-template-columns: repeat(2, 1fr);
+    max-height: 56vh;
+  }
+  .site-footer {
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .footer-inner {
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 375px) {
+  .filters-grid {
+    grid-template-columns: 1fr;
+  }
+  .dual-cta-grid {
+    grid-template-columns: 1fr;
   }
 }

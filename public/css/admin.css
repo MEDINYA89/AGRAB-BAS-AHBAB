@@ -815,5 +815,41 @@ button, input { font-family: inherit; }
 }
 
 @media (max-width: 560px) {
-  .kpi-stats { grid-template-columns: 1fr; }
+  .dash-topbar-inner {
+    padding: 10px 12px;
+  }
+  .dash-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .period-switcher {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .period-btn {
+    flex: 1;
+    padding: 6px 6px;
+    font-size: 0.74rem;
+  }
+  .dash-main {
+    padding: 14px 10px 26px;
+  }
+  .kpi-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .kpi-card {
+    padding: 12px 12px;
+  }
+  .kpi-value {
+    font-size: 1.4rem;
+  }
+  .posture-grid {
+    grid-template-columns: 1fr;
+  }
+  .inline-form {
+    flex-direction: column;
+  }
+  .input-control {
+    font-size: 16px;
+  }
 }
