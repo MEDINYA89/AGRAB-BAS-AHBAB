@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -13,6 +14,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -53,12 +55,35 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // 1. حماية ضد التصوير وتسجيل الشاشة وكشف المعاينة في التطبيقات الأخيرة (FLAG_SECURE)
+        getWindow().setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE
+        );
+
+        // 2. منع فحص وتصحيح طبقات WebView عبر Chrome DevTools أو ADB
+        WebView.setWebContentsDebuggingEnabled(false);
+
+        // 3. فحص سلامة الحزمة ومنع تشغيل نسخ معدّلة أو مقلّدة (Anti-Tamper / Anti-Repackaging)
+        boolean isTampered = !"com.moathmubarak.aghrabbasahbab".equals(getPackageName())
+                || ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        if (isTampered) {
+            Toast.makeText(this, "نسخة غير رسمية من التطبيق", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#090D18"));
+        // 4. حماية ضد هجمات الطبقات الوهمية العائمة (Anti-Overlay / Tapjacking)
+        root.setFilterTouchesWhenObscured(true);
 
-        // 1. WebView الرئيسي
+        // 5. WebView الرئيسي المحصّن
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#090D18"));
+        webView.setFilterTouchesWhenObscured(true);
+        webView.setLongClickable(false);
+        webView.setOnLongClickListener(v -> true);
         webView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -67,9 +92,13 @@ public class MainActivity extends Activity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        settings.setDatabaseEnabled(false);
         settings.setAllowFileAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setAllowContentAccess(true);
+        settings.setSaveFormData(false);
+        settings.setGeolocationEnabled(false);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
@@ -323,6 +352,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (webView != null) {
+            webView.clearHistory();
+            webView.clearCache(true);
             webView.destroy();
         }
         super.onDestroy();
