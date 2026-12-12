@@ -14,9 +14,9 @@ services:
         value: "1"
       - key: ALLOW_SELF_IP_MATCH
         value: "false"
-      # اتركه فارغاً للنشر المباشر على نفس النطاق، أو أضف نطاقك المخصص لاحقاً
+      # قفل CORS على نطاق المنصة الرسمي فقط لمنع المواقع المقلّدة
       - key: ALLOWED_ORIGINS
-        value: ""
+        value: "https://aghrab-bas-ahbab.onrender.com"
       # كلمة مرور لوحة التحكم الإدارية (/admin) — سيطلب منك Render إدخالها عند النشر
       - key: ADMIN_PASSWORD
         sync: false
