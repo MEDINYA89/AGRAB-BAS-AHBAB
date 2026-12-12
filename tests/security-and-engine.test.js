@@ -187,7 +187,7 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     const envRes = await fetch(`http://127.0.0.1:${port}/.env`);
     assert.equal(envRes.status, 403);
 
-    const hotlinkRes = await fetch(`http://127.0.0.1:${port}/assets/logo.jpg`, {
+    const hotlinkRes = await fetch(`http://127.0.0.1:${port}/js/app.js`, {
       headers: { referer: 'https://fake-clone-site.example/index.html' }
     });
     assert.equal(hotlinkRes.status, 403);
