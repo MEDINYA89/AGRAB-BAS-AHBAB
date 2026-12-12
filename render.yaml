@@ -17,9 +17,15 @@ services:
       # قفل CORS على نطاق المنصة الرسمي فقط لمنع المواقع المقلّدة
       - key: ALLOWED_ORIGINS
         value: "https://aghrab-bas-ahbab.onrender.com"
-      # كلمة مرور لوحة التحكم الإدارية (/admin) — سيطلب منك Render إدخالها عند النشر
+      # مسار سري للوحة التحكم الإدارية (يُخفي /admin تماماً عن البوتات والمخترقين)
+      - key: ADMIN_PATH
+        value: "moath-portal-84k9"
+      # كلمة مرور لوحة التحكم الإدارية — سيطلب منك Render إدخالها عند النشر
       - key: ADMIN_PASSWORD
         sync: false
+      # مفتاح المصادقة الثنائية المجاني (Google Authenticator) — اختياري، ولّده من داخل لوحة التحكم
+      - key: ADMIN_TOTP_SECRET
+        value: ""
       # اختياري (مجاني 100% من Cloudflare Turnstile للحماية من البوتات)
       - key: TURNSTILE_SITE_KEY
         value: ""

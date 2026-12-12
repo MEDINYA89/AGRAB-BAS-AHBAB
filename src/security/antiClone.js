@@ -16,9 +16,9 @@ const TOKEN_TTL_MS = 15 * 60 * 1000; // صلاحية 15 دقيقة
 const CLONER_UA_REGEX =
   /(?:httrack|webcopier|sitesucker|teleport|cyotek|offline explorer|webzip|blackwidow|wget|scrapy|go-http-client|python-requests|libwww-perl|nikto|sqlmap|acunetix|masscan)/i;
 
-// مسارات حساسة يُمنع الوصول إليها أو فحصها
+// مسارات حساسة ومسارات فحص الثغرات الشائعة التي تستهدفها البوتات
 const SENSITIVE_PATH_REGEX =
-  /(?:^\/\.|\.(?:env|git|bak|sql|log|map)$|^\/(?:src|scripts|tests|deploy|node_modules|package\.json|LICENSE))/i;
+  /(?:^\/\.|\.(?:env|git|bak|sql|log|map|php|asp|aspx|jsp|cgi)$|^\/(?:src|scripts|tests|deploy|node_modules|package\.json|LICENSE|wp-admin|wp-content|wp-includes|phpmyadmin|pma|actuator|cgi-bin|vendor\/phpunit))/i;
 
 function hashUa(ua) {
   return crypto

@@ -14,7 +14,8 @@
     profanity_blocked: '🛡️ كلمة مسيئة',
     link_blocked: '🔗 رابط خارجي',
     pii_redacted: '🔒 إخفاء بيانات',
-    clone_blocked: '🚫 محاولة تقليد'
+    clone_blocked: '🚫 محاولة تقليد',
+    admin_login_failed: '🔐 محاولة دخول خاطئة'
   };
 
   const GAME_LABELS = {
@@ -28,6 +29,7 @@
   const state = {
     period: 'today',
     incidentFilter: 'all',
+    csrfToken: null,
     settings: null,
     lastIncidents: [],
     countriesMap: new Map(),
@@ -38,6 +40,8 @@
     loginGate: document.getElementById('loginGate'),
     loginForm: document.getElementById('loginForm'),
     adminPassword: document.getElementById('adminPassword'),
+    totpGroup: document.getElementById('totpGroup'),
+    adminTotp: document.getElementById('adminTotp'),
     loginError: document.getElementById('loginError'),
     dashboardApp: document.getElementById('dashboardApp'),
     defaultPwdBanner: document.getElementById('defaultPwdBanner'),
@@ -48,6 +52,12 @@
     exportCsvBtn: document.getElementById('exportCsvBtn'),
     exportJsonBtn: document.getElementById('exportJsonBtn'),
     logoutBtn: document.getElementById('logoutBtn'),
+
+    securityPostureGrid: document.getElementById('securityPostureGrid'),
+    genTotpBtn: document.getElementById('genTotpBtn'),
+    totpSecretOutput: document.getElementById('totpSecretOutput'),
+    healthUrlInput: document.getElementById('healthUrlInput'),
+    copyHealthUrlBtn: document.getElementById('copyHealthUrlBtn'),
 
     liveOnline: document.getElementById('liveOnline'),
     liveRooms: document.getElementById('liveRooms'),
@@ -112,10 +122,14 @@
   }
 
   async function api(url, opts = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (state.csrfToken && opts.method && opts.method.toUpperCase() !== 'GET') {
+      headers['X-Admin-CSRF'] = state.csrfToken;
+    }
     const res = await fetch(url, {
       credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      ...opts
+      ...opts,
+      headers
     });
     const data = await res.json().catch(() => ({}));
     return { status: res.status, ok: res.ok, data };
@@ -148,7 +162,14 @@
     }
     if (!res.ok || !res.data.ok) return;
 
-    const { live, report, settings, bans, countriesMeta, usingDefaultPassword } = res.data;
+    const { live, report, settings, bans, countriesMeta, usingDefaultPassword, securityPosture } = res.data;
+
+    if (dom.healthUrlInput) {
+      dom.healthUrlInput.value = `${window.location.origin}/health`;
+    }
+    if (securityPosture && dom.securityPostureGrid) {
+      renderSecurityPosture(securityPosture);
+    }
 
     if (Array.isArray(countriesMeta)) {
       state.countriesMap = new Map(countriesMeta.map((c) => [c.code, c]));
@@ -192,6 +213,22 @@
 
     state.lastIncidents = report.incidents || [];
     renderIncidents();
+  }
+
+  function renderSecurityPosture(p) {
+    dom.securityPostureGrid.replaceChildren();
+    const items = [
+      { label: 'حماية CSRF + ربط IP/المتصفح', ok: true, status: 'نشط ✅' },
+      { label: 'قفل CORS على النطاق', ok: p.strictCorsLocked, status: p.strictCorsLocked ? 'مقفول ✅' : 'مفتوح ⚠️' },
+      { label: 'المصادقة الثنائية (2FA)', ok: p.twoFactorEnabled, status: p.twoFactorEnabled ? 'مفعّلة ✅' : 'اختياري ⚙️' },
+      { label: 'مسار سري للوحة التحكم', ok: p.customAdminPath, status: p.customAdminPath ? 'مخفي ✅' : 'افتراضي /admin' }
+    ];
+    items.forEach((it) => {
+      const row = el('div', 'posture-item');
+      row.appendChild(el('span', '', it.label));
+      row.appendChild(el('span', it.ok ? 'posture-ok' : 'posture-opt', it.status));
+      dom.securityPostureGrid.appendChild(row);
+    });
   }
 
   function renderTimeline(timeline) {
@@ -403,16 +440,48 @@
     dom.loginError.classList.add('hidden');
     const res = await api('/api/admin/login', {
       method: 'POST',
-      body: JSON.stringify({ password: dom.adminPassword.value })
+      body: JSON.stringify({
+        password: dom.adminPassword.value,
+        totpCode: dom.adminTotp ? dom.adminTotp.value.trim() : ''
+      })
     });
     if (res.ok && res.data.ok) {
+      state.csrfToken = res.data.csrfToken || null;
       dom.adminPassword.value = '';
+      if (dom.adminTotp) dom.adminTotp.value = '';
       showDashboard();
     } else {
+      if (res.data && res.data.requires2FA && dom.totpGroup) {
+        dom.totpGroup.classList.remove('hidden');
+      }
       dom.loginError.textContent = (res.data && res.data.error) || 'فشل تسجيل الدخول.';
       dom.loginError.classList.remove('hidden');
     }
   });
+
+  if (dom.genTotpBtn) {
+    dom.genTotpBtn.addEventListener('click', async () => {
+      const res = await api('/api/admin/totp/generate', { method: 'POST' });
+      if (res.ok && res.data.ok) {
+        dom.totpSecretOutput.textContent =
+          `المفتاح السري (أضفه في تطبيق Google Authenticator ثم في Render كمتغير ADMIN_TOTP_SECRET): ${res.data.secret}`;
+        dom.totpSecretOutput.classList.remove('hidden');
+        showToast('تم توليد مفتاح المصادقة الثنائية 🔑');
+      }
+    });
+  }
+
+  if (dom.copyHealthUrlBtn) {
+    dom.copyHealthUrlBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(dom.healthUrlInput.value);
+        showToast('تم نسخ رابط /health بنجاح 📋');
+      } catch {
+        dom.healthUrlInput.select();
+        showToast('حدد الرابط وانسخه يدوياً.');
+      }
+    });
+  }
 
   dom.logoutBtn.addEventListener('click', async () => {
     await api('/api/admin/logout', { method: 'POST' });
@@ -526,7 +595,11 @@
   // فحص الجلسة عند الفتح
   (async function init() {
     const res = await api('/api/admin/session');
+    if (res.ok && res.data.twoFactorEnabled && dom.totpGroup) {
+      dom.totpGroup.classList.remove('hidden');
+    }
     if (res.ok && res.data.authenticated) {
+      state.csrfToken = res.data.csrfToken || null;
       showDashboard();
     } else {
       showLogin();

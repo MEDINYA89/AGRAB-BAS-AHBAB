@@ -46,7 +46,8 @@
     turnstileVerified: true,
     maintenanceMode: false,
     maintenanceMessage: '',
-    typingTimer: null
+    typingTimer: null,
+    waitingHintTimer: null
   };
 
   const dom = {
@@ -292,6 +293,7 @@
     });
 
     socket.on('waiting', (info = {}) => {
+      clearTimeout(state.waitingHintTimer);
       clearMessagesFromDOM();
       setChatActive(false);
       dom.partnerAvatar.textContent = '🔍';
@@ -303,9 +305,40 @@
       const extra =
         info.tags && info.tags.length > 0 ? ` وفق الاهتمامات: #${info.tags.join(' #')}` : '';
       addSystemMessage(`⏳ جاري البحث عن شريك دردشة${extra}...`);
+
+      // بطاقة دعوة ذكية تظهر إن طال الانتظار أكثر من 8 ثوانٍ
+      state.waitingHintTimer = setTimeout(() => {
+        if (state.isConnectedToPartner || !state.inChatView) return;
+        const card = document.createElement('div');
+        card.className = 'game-card';
+        const title = document.createElement('div');
+        title.className = 'game-card-title';
+        title.textContent = '✨ ادعُ صديقاً أو انتظر لحظات';
+        const body = document.createElement('div');
+        body.className = 'game-card-body';
+        body.textContent = 'بمجرد دخول أي شخص جديد سيتم ربطك به تلقائياً مع تنبيه صوتي!';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'game-choice-btn';
+        copyBtn.textContent = '📋 نسخ رابط المنصة لمشاركته';
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(window.location.origin);
+            showToast('تم نسخ رابط المنصة بنجاح! شاركه مع أصدقائك 🚀');
+          } catch {
+            showToast(window.location.origin);
+          }
+        });
+        card.appendChild(title);
+        card.appendChild(body);
+        card.appendChild(copyBtn);
+        dom.messagesContainer.appendChild(card);
+        scrollToBottom();
+      }, 8000);
     });
 
     socket.on('matched', ({ partnerCountry, commonTags, mode, strictPrivacy, wasRelaxed }) => {
+      clearTimeout(state.waitingHintTimer);
       clearMessagesFromDOM();
       setChatActive(true);
 

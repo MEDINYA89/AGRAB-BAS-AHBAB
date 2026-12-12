@@ -202,6 +202,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       body: JSON.stringify({ password: process.env.ADMIN_PASSWORD || 'admin2026' })
     });
     assert.equal(loginRes.status, 200);
+    const loginBody = await loginRes.json();
+    assert.ok(typeof loginBody.csrfToken === 'string' && loginBody.csrfToken.length > 10);
     const cookie = loginRes.headers.get('set-cookie').split(';')[0];
 
     const overviewRes = await fetch(`http://127.0.0.1:${port}/api/admin/overview?period=7d`, {
@@ -214,14 +216,34 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.ok(overview.report.totals.visits >= 1);
     assert.ok(overview.report.totals.blockedCloners >= 2);
 
-    const settingsRes = await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
+    // CSRF protection: POST without X-Admin-CSRF must be rejected (403)
+    const noCsrfRes = await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ customBannedWords: ['محاولة'] })
+    });
+    assert.equal(noCsrfRes.status, 403);
+
+    // Valid CSRF succeeds
+    const settingsRes = await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({ customBannedWords: ['كلمةاختبار'] })
     });
     assert.equal(settingsRes.status, 200);
     const settingsBody = await settingsRes.json();
     assert.deepEqual(settingsBody.settings.customBannedWords, ['كلمةاختبار']);
+
+    // Direct /admin.html must be hidden (404)
+    const rawAdminHtml = await fetch(`http://127.0.0.1:${port}/admin.html`);
+    assert.equal(rawAdminHtml.status, 404);
+
+    // TOTP 2FA verification check
+    const { generateBase32Secret, computeTotpCode, verifyTotp } = require('../src/security/totp');
+    const sec = generateBase32Secret();
+    const validCode = computeTotpCode(sec, Math.floor(Date.now() / 1000 / 30));
+    assert.equal(verifyTotp(sec, validCode), true);
+    assert.equal(verifyTotp(sec, '000000'), false);
 
     const csvRes = await fetch(`http://127.0.0.1:${port}/api/admin/export?period=7d&format=csv`, {
       headers: { cookie }

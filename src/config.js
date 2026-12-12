@@ -131,6 +131,13 @@ module.exports = {
   IP_HASH_PEPPER: (process.env.IP_HASH_PEPPER || '').trim(),
   ADMIN_PASSWORD: (process.env.ADMIN_PASSWORD || 'admin2026').trim(),
   ADMIN_PASSWORD_IS_DEFAULT: !process.env.ADMIN_PASSWORD,
+  // مسار لوحة التحكم (يمكن تخصيصه في الإنتاج لمسار سري مثل /moath-panel لإخفاء /admin تماماً)
+  ADMIN_PATH: '/' + String(process.env.ADMIN_PATH || 'admin').trim().replace(/^\/+|\/+$/g, ''),
+  // مفتاح المصادقة الثنائية المجانية (Google Authenticator TOTP) اختياري
+  ADMIN_TOTP_SECRET: (process.env.ADMIN_TOTP_SECRET || '').trim(),
+  // إعدادات إنهاء الغرف الخاملة تلقائياً لحل مشكلة عدم النشاط (AFK)
+  ROOM_IDLE_WARN_MS: 3 * 60 * 1000, // تنبيه بعد 3 دقائق صمت
+  ROOM_IDLE_TIMEOUT_MS: 4 * 60 * 1000, // إغلاق تلقائي بعد 4 دقائق صمت
   RATE_LIMITS: {
     maxConnectionsPerIp: Number(process.env.MAX_CONNECTIONS_PER_IP) || 6,
     maxMessagesPerWindow: Number(process.env.MAX_MESSAGES_PER_WINDOW) || 6,

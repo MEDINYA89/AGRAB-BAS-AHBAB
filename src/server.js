@@ -28,14 +28,18 @@ const {
 } = require('./security/antiClone');
 const {
   safeComparePassword,
-  createAdminSessionToken,
+  createAdminSession,
+  getAuthenticatedSession,
+  destroyAdminSession,
+  verifyCsrfHeader,
   checkLoginLockout,
   recordFailedLogin,
   clearLoginAttempts,
-  isAuthenticatedAdmin,
   setAdminCookie,
   clearAdminCookie
 } = require('./security/adminAuth');
+const { createHttpRateLimiter, prototypePollutionGuard } = require('./security/httpRateLimiter');
+const { verifyTotp, generateBase32Secret } = require('./security/totp');
 const { RateLimiter } = require('./security/rateLimiter');
 const { inspectAndSanitizeMessage } = require('./security/contentFilter');
 const { Matchmaker } = require('./matchmaking/matcher');
@@ -54,8 +58,19 @@ function createAppServer() {
   const matchmaker = new Matchmaker();
   const gameEngine = new GameEngine();
   const analytics = new AnalyticsStore();
+  // تتبع آخر نشاط لكل غرفة نشطة لإنهاء الغرف الخاملة تلقائياً (AFK Auto-Cleanup)
+  const roomActivity = new Map(); // roomId -> { lastActivityAt, warned, socketA, socketB }
 
-  // --- ترويسات أمنية صارمة ومنع التسريب (Helmet + Strict CSP) ---
+  // محددات معدل طلبات HTTP لحماية المشروع بالكامل من الإغراق والسبام
+  const globalHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 140 });
+  const configHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 35 });
+  const adminLoginLimiter = createHttpRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 12,
+    message: 'محاولات دخول كثيرة جداً. يرجى المحاولة لاحقاً.'
+  });
+
+  // --- ترويسات أمنية صارمة ومنع التسريب (Helmet + Strict CSP + HSTS) ---
   const connectSources = ["'self'", 'ws:', 'wss:', ...config.ALLOWED_ORIGINS];
   app.use(
     helmet({
@@ -75,12 +90,17 @@ function createAppServer() {
           upgradeInsecureRequests: config.IS_PROD ? [] : null
         }
       },
+      hsts: config.IS_PROD
+        ? { maxAge: 31536000, includeSubDomains: true, preload: true }
+        : false,
       referrerPolicy: { policy: 'no-referrer' },
       crossOriginEmbedderPolicy: false
     })
   );
 
+  app.use(globalHttpLimiter);
   app.use(express.json({ limit: '16kb' }));
+  app.use(prototypePollutionGuard);
 
   app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
@@ -123,7 +143,7 @@ function createAppServer() {
   });
 
   // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع
-  app.get('/api/config', (req, res) => {
+  app.get('/api/config', configHttpLimiter, (req, res) => {
     const detectedCountry = detectCountryFromHeaders(req.headers);
     const ipHash = hashClientIp(extractClientIp(req));
     const clientToken = issueClientToken(ipHash, req.headers['user-agent']);
@@ -144,20 +164,27 @@ function createAppServer() {
   });
 
   // =========================================================================
-  // مسارات لوحة التحكم الإدارية (/admin و /api/admin/*)
+  // مسارات لوحة التحكم الإدارية المحصّنة (مسار مخصص + CSRF + IP/UA Binding + 2FA)
   // =========================================================================
   const distPublicDir = path.join(__dirname, '..', 'dist', 'public');
   const rawPublicDir = path.join(__dirname, '..', 'public');
   const staticDir = config.IS_PROD && fs.existsSync(distPublicDir) ? distPublicDir : rawPublicDir;
 
-  app.get('/admin', (_req, res) => {
+  // منع الوصول المباشر لملف admin.html عبر الاستاتيك؛ الدخول حصراً عبر ADMIN_PATH
+  app.get('/admin.html', (_req, res) => res.status(404).send('Not Found'));
+  if (config.ADMIN_PATH !== '/admin') {
+    app.get('/admin', (_req, res) => res.status(404).send('Not Found'));
+  }
+
+  app.get(config.ADMIN_PATH, (_req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     res.setHeader('Cache-Control', 'no-store');
     res.sendFile(path.join(staticDir, 'admin.html'));
   });
 
-  app.post('/api/admin/login', (req, res) => {
+  app.post('/api/admin/login', adminLoginLimiter, (req, res) => {
     const ipHash = hashClientIp(extractClientIp(req));
+    const country = detectCountryFromHeaders(req.headers).code;
     const lock = checkLoginLockout(ipHash);
     if (lock.locked) {
       return res.status(429).json({
@@ -167,36 +194,69 @@ function createAppServer() {
     }
 
     const password = req.body && req.body.password;
+    const totpCode = req.body && req.body.totpCode;
+
     if (!safeComparePassword(password, config.ADMIN_PASSWORD)) {
       recordFailedLogin(ipHash);
+      analytics.recordIncident('admin_login_failed', {
+        ipHash,
+        country,
+        note: 'محاولة دخول خاطئة للوحة التحكم (كلمة مرور غير صحيحة)'
+      });
       return res.status(401).json({ ok: false, error: 'كلمة المرور غير صحيحة.' });
     }
 
+    if (config.ADMIN_TOTP_SECRET && !verifyTotp(config.ADMIN_TOTP_SECRET, totpCode)) {
+      recordFailedLogin(ipHash);
+      analytics.recordIncident('admin_login_failed', {
+        ipHash,
+        country,
+        note: 'فشل رمز المصادقة الثنائية (2FA) للوحة التحكم'
+      });
+      return res.status(401).json({
+        ok: false,
+        requires2FA: true,
+        error: 'رمز المصادقة الثنائية (6 أرقام) غير صحيح.'
+      });
+    }
+
     clearLoginAttempts(ipHash);
-    const token = createAdminSessionToken();
-    setAdminCookie(res, token);
+    const { cookieToken, csrfToken } = createAdminSession(req);
+    setAdminCookie(res, cookieToken);
     return res.json({
       ok: true,
+      csrfToken,
+      twoFactorEnabled: Boolean(config.ADMIN_TOTP_SECRET),
       usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT
     });
   });
 
-  app.post('/api/admin/logout', (_req, res) => {
+  app.post('/api/admin/logout', (req, res) => {
+    destroyAdminSession(req);
     clearAdminCookie(res);
     return res.json({ ok: true });
   });
 
   app.get('/api/admin/session', (req, res) => {
+    const session = getAuthenticatedSession(req);
     res.json({
-      authenticated: isAuthenticatedAdmin(req),
+      authenticated: Boolean(session),
+      csrfToken: session ? session.csrfToken : null,
+      twoFactorEnabled: Boolean(config.ADMIN_TOTP_SECRET),
+      adminPath: session ? config.ADMIN_PATH : null,
       usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT
     });
   });
 
   function requireAdmin(req, res, next) {
-    if (!isAuthenticatedAdmin(req)) {
-      return res.status(401).json({ ok: false, error: 'غير مصرح. يرجى تسجيل الدخول أولاً.' });
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      return res.status(401).json({ ok: false, error: 'انتهت الجلسة أو غير مصرح. يرجى تسجيل الدخول.' });
     }
+    if (req.method !== 'GET' && !verifyCsrfHeader(req, session)) {
+      return res.status(403).json({ ok: false, error: 'فشل التحقق الأمني (CSRF). يرجى تحديث الصفحة.' });
+    }
+    req.adminSession = session;
     return next();
   }
 
@@ -226,6 +286,13 @@ function createAppServer() {
     res.json({
       ok: true,
       usingDefaultPassword: config.ADMIN_PASSWORD_IS_DEFAULT,
+      securityPosture: {
+        twoFactorEnabled: Boolean(config.ADMIN_TOTP_SECRET),
+        customAdminPath: config.ADMIN_PATH !== '/admin',
+        adminPath: config.ADMIN_PATH,
+        strictCorsLocked: config.ALLOWED_ORIGINS.length > 0,
+        turnstileEnabled: Boolean(config.TURNSTILE_SECRET_KEY)
+      },
       live: {
         online: io.engine.clientsCount,
         activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
@@ -238,6 +305,13 @@ function createAppServer() {
       bans: rateLimiter.listActiveBans(),
       countriesMeta: config.ARAB_COUNTRIES
     });
+  });
+
+  // توليد مفتاح مصادقة ثنائية (Google Authenticator) لنسخه إلى متغير البيئة ADMIN_TOTP_SECRET
+  app.post('/api/admin/totp/generate', requireAdmin, (_req, res) => {
+    const secret = generateBase32Secret(20);
+    const otpauthUrl = `otpauth://totp/AghrabBasAhbab:Admin?secret=${secret}&issuer=AghrabBasAhbab`;
+    res.json({ ok: true, secret, otpauthUrl });
   });
 
   app.post('/api/admin/settings', requireAdmin, (req, res) => {
@@ -326,6 +400,12 @@ function createAppServer() {
 
     seekerSocket.join(roomId);
     partnerSocket.join(roomId);
+    roomActivity.set(roomId, {
+      lastActivityAt: Date.now(),
+      warned: false,
+      socketA: seeker.socketId,
+      socketB: partner.socketId
+    });
     analytics.recordMatch();
 
     const modeInfo = config.CHAT_MODES[mode] || config.CHAT_MODES.general;
@@ -358,6 +438,7 @@ function createAppServer() {
 
     socket.leave(roomInfo.roomId);
     gameEngine.clearRoom(roomInfo.roomId);
+    roomActivity.delete(roomInfo.roomId);
 
     const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
     if (partnerSocket) {
@@ -371,6 +452,14 @@ function createAppServer() {
     broadcastStats();
   }
 
+  function touchRoomActivity(roomId) {
+    const entry = roomActivity.get(roomId);
+    if (entry) {
+      entry.lastActivityAt = Date.now();
+      entry.warned = false;
+    }
+  }
+
   const relaxInterval = setInterval(() => {
     const relaxedMatches = matchmaker.sweepRelaxedMatches();
     for (const m of relaxedMatches) {
@@ -379,6 +468,40 @@ function createAppServer() {
   }, 2000);
   if (typeof relaxInterval.unref === 'function') {
     relaxInterval.unref();
+  }
+
+  // فحص الغرف الخاملة كل 15 ثانية (حل مشكلة عدم نشاط المستخدمين AFK)
+  const idleRoomInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [roomId, meta] of roomActivity.entries()) {
+      const idleMs = now - meta.lastActivityAt;
+      if (idleMs >= config.ROOM_IDLE_TIMEOUT_MS) {
+        const sockA = io.sockets.sockets.get(meta.socketA);
+        const sockB = io.sockets.sockets.get(meta.socketB);
+        matchmaker.leaveRoom(meta.socketA);
+        gameEngine.clearRoom(roomId);
+        roomActivity.delete(roomId);
+        const reason = 'تم إغلاق الغرفة تلقائياً بعد 4 دقائق من عدم النشاط.';
+        if (sockA) {
+          sockA.leave(roomId);
+          sockA.emit('partner_disconnected', { reason });
+        }
+        if (sockB) {
+          sockB.leave(roomId);
+          sockB.emit('partner_disconnected', { reason });
+        }
+        broadcastStats();
+      } else if (!meta.warned && idleMs >= config.ROOM_IDLE_WARN_MS) {
+        meta.warned = true;
+        io.to(roomId).emit('system_notice', {
+          level: 'warn',
+          text: '⏳ لم يحدث نشاط منذ 3 دقائق. أرسل رسالة أو حركة لعب للاستمرار وإلا ستُغلق الغرفة بعد دقيقة.'
+        });
+      }
+    }
+  }, 15000);
+  if (typeof idleRoomInterval.unref === 'function') {
+    idleRoomInterval.unref();
   }
 
   // --- Middleware أمني قبل قبول اتصال Socket.io ---
@@ -541,6 +664,7 @@ function createAppServer() {
       }
 
       analytics.recordMessage();
+      touchRoomActivity(roomInfo.roomId);
 
       const timestamp = new Date().toLocaleTimeString('ar-EG', {
         hour: '2-digit',
@@ -569,6 +693,7 @@ function createAppServer() {
     socket.on('typing', (isTyping) => {
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (roomInfo) {
+        if (isTyping) touchRoomActivity(roomInfo.roomId);
         socket.to(roomInfo.roomId).emit('partner_typing', Boolean(isTyping));
       }
     });
@@ -643,6 +768,7 @@ function createAppServer() {
 
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) return;
+      touchRoomActivity(roomInfo.roomId);
 
       if (['icebreaker', 'wyr', 'rps', 'ttt', 'c4'].includes(gameType)) {
         analytics.recordGame(gameType);
@@ -674,6 +800,7 @@ function createAppServer() {
 
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) return;
+      touchRoomActivity(roomInfo.roomId);
 
       const { type, gameId, move } = payload;
 
@@ -743,6 +870,10 @@ function createAppServer() {
 
   function close() {
     clearInterval(relaxInterval);
+    clearInterval(idleRoomInterval);
+    globalHttpLimiter.destroy();
+    configHttpLimiter.destroy();
+    adminLoginLimiter.destroy();
     rateLimiter.destroy();
     analytics.destroy();
     return new Promise((resolve) => {

@@ -33,6 +33,18 @@
           class="input-control"
           required
         />
+        <div id="totpGroup" class="totp-group hidden">
+          <label for="adminTotp" class="field-label">رمز المصادقة الثنائية (6 أرقام — Google Authenticator)</label>
+          <input
+            id="adminTotp"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            autocomplete="one-time-code"
+            placeholder="000000"
+            class="input-control"
+          />
+        </div>
         <p id="loginError" class="error-text hidden"></p>
         <button id="loginBtn" type="submit" class="btn-primary">دخول إلى لوحة التحكم 🔐</button>
       </form>
@@ -280,6 +292,35 @@
         </div>
       </section>
 
+      <!-- الصف 4.5: درع التحصين الأمني ومنع الخمول -->
+      <section class="controls-grid">
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>🔐 حالة التحصين الأمني العالي</h4>
+            <span class="panel-hint">CSRF + IP/UA Binding + HSTS نشط</span>
+          </div>
+          <div id="securityPostureGrid" class="posture-grid"></div>
+          <div class="totp-helper">
+            <button id="genTotpBtn" type="button" class="btn-secondary">🔑 توليد مفتاح المصادقة الثنائية (2FA)</button>
+            <div id="totpSecretOutput" class="secret-box hidden"></div>
+          </div>
+        </div>
+
+        <div class="panel glass">
+          <div class="panel-head">
+            <h4>⚡ حل مشكلة عدم النشاط (منع خمول Render)</h4>
+            <span class="panel-hint">إغلاق الغرف الخاملة بعد 4 دقائق مفعّل</span>
+          </div>
+          <p class="panel-desc">
+            لإبقاء الخادم نشطاً 24/7 مجاناً بدون توقف بعد 15 دقيقة على Render Free، أضف رابط فحص الصحة أدناه في <strong>cron-job.org</strong> أو <strong>UptimeRobot</strong> (مجاناً) بتكرار كل <strong>10 دقائق</strong> (لا يُحتسب ضمن زياراتك الحقيقية):
+          </p>
+          <div class="inline-form">
+            <input id="healthUrlInput" type="text" readonly class="input-control" />
+            <button id="copyHealthUrlBtn" type="button" class="btn-secondary">نسخ الرابط</button>
+          </div>
+        </div>
+      </section>
+
       <!-- الصف 5: سجل التقارير والبلاغات الأمنية مع فلتر -->
       <section class="panel glass">
         <div class="panel-head wrap-head">
@@ -293,6 +334,7 @@
             <button type="button" class="filter-chip" data-filter="link_blocked">🔗 روابط</button>
             <button type="button" class="filter-chip" data-filter="pii_redacted">🔒 بيانات مخفية</button>
             <button type="button" class="filter-chip" data-filter="clone_blocked">🚫 محاولات تقليد</button>
+            <button type="button" class="filter-chip" data-filter="admin_login_failed">🔐 محاولات دخول</button>
           </div>
         </div>
 
