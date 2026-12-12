@@ -80,10 +80,11 @@
     startChatBtn: document.getElementById('startChatBtn'),
 
     landingPublicCount: document.getElementById('landingPublicCount'),
-    diwaniyaCountrySelect: document.getElementById('diwaniyaCountrySelect'),
-    diwaniyaQuickRow: document.getElementById('diwaniyaQuickRow'),
+    openDiwaniyaModalBtn: document.getElementById('openDiwaniyaModalBtn'),
+    diwaniyaModal: document.getElementById('diwaniyaModal'),
+    closeDiwaniyaModalBtn: document.getElementById('closeDiwaniyaModalBtn'),
+    diwaniyaCountryGrid: document.getElementById('diwaniyaCountryGrid'),
     publicNicknameInput: document.getElementById('publicNicknameInput'),
-    joinPublicRoomBtn: document.getElementById('joinPublicRoomBtn'),
 
     publicRoomView: document.getElementById('publicRoomView'),
     publicRoomFlag: document.getElementById('publicRoomFlag'),
@@ -208,24 +209,46 @@
 
   function populateDiwaniyaSelects() {
     if (!state.countries.length) return;
-    const prevLanding = dom.diwaniyaCountrySelect.value || state.currentDiwaniyaCode || 'ALL';
     const prevSwitch = dom.diwaniyaSwitchSelect.value || state.currentDiwaniyaCode || 'ALL';
 
-    const fill = (selectEl, keepVal) => {
-      selectEl.replaceChildren();
-      state.countries.forEach((c) => {
-        const opt = document.createElement('option');
-        opt.value = c.code;
-        const cnt = state.diwaniyaCounts[c.code] || 0;
-        const countTag = cnt > 0 ? ` (${cnt})` : '';
-        opt.textContent = `${c.flag} ${diwaniyaLabel(c)}${countTag}`;
-        selectEl.appendChild(opt);
-      });
-      selectEl.value = state.countries.some((c) => c.code === keepVal) ? keepVal : 'ALL';
-    };
+    // تعبئة قائمة التبديل داخل الديوانية
+    dom.diwaniyaSwitchSelect.replaceChildren();
+    state.countries.forEach((c) => {
+      const opt = document.createElement('option');
+      opt.value = c.code;
+      const cnt = state.diwaniyaCounts[c.code] || 0;
+      const countTag = cnt > 0 ? ` (${cnt})` : '';
+      opt.textContent = `${c.flag} ${diwaniyaLabel(c)}${countTag}`;
+      dom.diwaniyaSwitchSelect.appendChild(opt);
+    });
+    dom.diwaniyaSwitchSelect.value = state.countries.some((c) => c.code === prevSwitch) ? prevSwitch : 'ALL';
 
-    fill(dom.diwaniyaCountrySelect, prevLanding);
-    fill(dom.diwaniyaSwitchSelect, prevSwitch);
+    // تعبئة شبكة اختيار ديوانية الدولة داخل النافذة المنبثقة
+    if (dom.diwaniyaCountryGrid) {
+      dom.diwaniyaCountryGrid.replaceChildren();
+      state.countries.forEach((c) => {
+        const cnt = state.diwaniyaCounts[c.code] || 0;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `diwaniya-country-btn${cnt > 0 ? ' is-active' : ''}`;
+        btn.dataset.diwaniya = c.code;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.textContent = `${c.flag} ${c.code === 'ALL' ? 'العامة' : c.name}`;
+
+        const cntPill = document.createElement('span');
+        cntPill.className = `diwaniya-cnt-pill${cnt > 0 ? ' has-users' : ''}`;
+        cntPill.textContent = String(cnt);
+
+        btn.appendChild(nameSpan);
+        btn.appendChild(cntPill);
+        btn.addEventListener('click', () => {
+          dom.diwaniyaModal.classList.add('hidden');
+          enterCountryDiwaniya(c.code);
+        });
+        dom.diwaniyaCountryGrid.appendChild(btn);
+      });
+    }
   }
 
   function addPublicSystemMessage(text, variant = '') {
@@ -297,7 +320,7 @@
       return;
     }
 
-    const targetCode = roomCountryCode || dom.diwaniyaCountrySelect.value || 'ALL';
+    const targetCode = roomCountryCode || dom.countrySelect.value || 'ALL';
     socket.emit(
       'join_public_room',
       {
@@ -574,7 +597,6 @@
         state.currentDiwaniyaCode = detectedCode;
         state.diwaniyaCounts = cfg.diwaniyaCounts || {};
         populateDiwaniyaSelects();
-        dom.diwaniyaCountrySelect.value = detectedCode;
       }
 
       if (cfg.maxMessageLength) {
@@ -628,9 +650,16 @@
     if (e.key === 'Enter' || e.key === ' ') panicExitToHome();
   });
 
-  // مزامنة اقتراح الديوانية عند تغيير الدولة في الصفحة الرئيسية
-  dom.countrySelect.addEventListener('change', () => {
-    dom.diwaniyaCountrySelect.value = dom.countrySelect.value;
+  // فتح نافذة اختيار ديوانية الدولة
+  dom.openDiwaniyaModalBtn.addEventListener('click', () => {
+    populateDiwaniyaSelects();
+    dom.diwaniyaModal.classList.remove('hidden');
+  });
+  dom.closeDiwaniyaModalBtn.addEventListener('click', () => {
+    dom.diwaniyaModal.classList.add('hidden');
+  });
+  dom.diwaniyaModal.addEventListener('click', (e) => {
+    if (e.target === dom.diwaniyaModal) dom.diwaniyaModal.classList.add('hidden');
   });
 
   // بدء الدردشة الثنائية العشوائية
@@ -666,19 +695,6 @@
       lockCountry,
       mode: 'general',
       tags: []
-    });
-  });
-
-  // دخول ديوانية الدولة المختارة أو عبر الأزرار السريعة
-  dom.joinPublicRoomBtn.addEventListener('click', () => {
-    enterCountryDiwaniya(dom.diwaniyaCountrySelect.value);
-  });
-
-  dom.diwaniyaQuickRow.querySelectorAll('[data-diwaniya]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const code = btn.dataset.diwaniya || 'ALL';
-      dom.diwaniyaCountrySelect.value = code;
-      enterCountryDiwaniya(code);
     });
   });
 
@@ -738,6 +754,10 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (!dom.diwaniyaModal.classList.contains('hidden')) {
+      dom.diwaniyaModal.classList.add('hidden');
+      return;
+    }
     if (!dom.reportModal.classList.contains('hidden')) {
       closeReportModal();
       return;

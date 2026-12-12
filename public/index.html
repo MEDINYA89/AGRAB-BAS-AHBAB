@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=3.1" />
+  <link rel="stylesheet" href="/css/style.css?v=3.2" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -45,23 +45,16 @@
 
   <!-- المحتوى الرئيسي -->
   <main class="main-shell">
-    <!-- 1. شاشة البداية (مبسطة: دردشة ثنائية عشوائية + ديوانية لكل دولة) -->
-    <section id="landingView" class="landing-card glass">
+    <!-- 1. شاشة البداية الأنيقة والمختصرة (تظهر بالكامل في شاشة واحدة) -->
+    <section id="landingView" class="landing-card landing-compact glass">
       <div class="hero-brand">
-        <img src="/assets/logo.jpg" alt="أغراب بس أحباب - دردشة عربية عشوائية" class="hero-logo" draggable="false" />
-        <div class="trust-pills">
-          <span class="trust-pill">🔒 بدون تسجيل</span>
-          <span class="trust-pill">🧹 صفر تخزين للرسائل</span>
-          <span class="trust-pill">🎮 7 ألعاب (شطرنج + شدّة)</span>
-          <span class="trust-pill">🌐 ديوانية لكل دولة</span>
-        </div>
+        <img src="/assets/logo.jpg" alt="أغراب بس أحباب - دردشة عربية عشوائية" class="hero-logo-sm" draggable="false" />
+        <p class="hero-tagline">
+          🔒 بدون تسجيل • 🧹 صفر تخزين • 🎮 7 ألعاب (شطرنج وشدّة) • 🌐 ديوانية لكل دولة
+        </p>
       </div>
 
-      <p class="hero-desc">
-        تحدث فورياً مع غريب من عالمك العربي في دردشة ثنائية عشوائية مع ألعاب الشطرنج والشدّة، أو انضم مباشرةً إلى ديوانية دولتك!
-      </p>
-
-      <!-- اختيار الدولة ونطاق الدردشة الثنائية -->
+      <!-- صف مختصر: دولتك + نطاق الدردشة الثنائية -->
       <div class="filters-grid">
         <div class="field-group">
           <label for="countrySelect" class="field-label">دولتك</label>
@@ -74,7 +67,7 @@
           <label for="matchScopeSelect" class="field-label">نطاق الدردشة الثنائية</label>
           <select id="matchScopeSelect" class="input-control">
             <option value="all">🌐 كل الدول العربية (أسرع)</option>
-            <option value="same_country">📍 دولتي أولاً ثم توسيع تلقائي</option>
+            <option value="same_country">📍 دولتي أولاً ثم توسيع</option>
             <option value="same_country_locked">🔒 دولتي فقط</option>
           </select>
         </div>
@@ -83,51 +76,20 @@
       <!-- مكان Cloudflare Turnstile (يظهر فقط عند التفعيل في الإنتاج) -->
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <!-- خيارا الدخول الأساسيان: 1) دردشة ثنائية عشوائية  2) ديوانية لكل دولة -->
-      <div class="cta-stack">
-        <button id="startChatBtn" type="button" class="btn-primary-hero">
-          <span>ابدأ دردشة ثنائية عشوائية الآن</span>
-          <span class="btn-arrow">🚀</span>
+      <!-- زران رئيسيان واضحان ومتجاوران: الدردشة الثنائية | الديوانيات -->
+      <div class="dual-cta-grid">
+        <button id="startChatBtn" type="button" class="action-tile tile-random">
+          <span class="tile-icon">💬</span>
+          <strong class="tile-title">دردشة ثنائية عشوائية</strong>
+          <span class="tile-sub">تحدث مع غريب + شطرنج وشدّة و5 ألعاب</span>
         </button>
 
-        <div class="public-room-entry" id="publicRoomEntryBox">
-          <div class="public-entry-top">
-            <div>
-              <strong>🌐 ديوانيات الدول العربية (غرف جماعية)</strong>
-              <span>اختر ديوانية دولتك أو أي دولة عربية وشارك الحديث فوراً</span>
-            </div>
-            <span class="public-count-pill">في الديوانيات: <b id="landingPublicCount">0</b></span>
-          </div>
-
-          <div class="diwaniya-controls">
-            <select id="diwaniyaCountrySelect" class="input-control" aria-label="اختر ديوانية الدولة">
-              <option value="ALL">🌍 الديوانية العربية العامة</option>
-            </select>
-            <input
-              id="publicNicknameInput"
-              type="text"
-              maxlength="18"
-              placeholder="اسم مستعار (اختياري)..."
-              class="input-control"
-            />
-          </div>
-
-          <div class="diwaniya-quick-row" id="diwaniyaQuickRow">
-            <button type="button" class="quick-chip" data-diwaniya="ALL">🌍 العامة</button>
-            <button type="button" class="quick-chip" data-diwaniya="JO">🇯🇴 الأردن</button>
-            <button type="button" class="quick-chip" data-diwaniya="SA">🇸🇦 السعودية</button>
-            <button type="button" class="quick-chip" data-diwaniya="EG">🇪🇬 مصر</button>
-            <button type="button" class="quick-chip" data-diwaniya="PS">🇵🇸 فلسطين</button>
-            <button type="button" class="quick-chip" data-diwaniya="SY">🇸🇾 سوريا</button>
-            <button type="button" class="quick-chip" data-diwaniya="IQ">🇮🇶 العراق</button>
-            <button type="button" class="quick-chip" data-diwaniya="AE">🇦🇪 الإمارات</button>
-            <button type="button" class="quick-chip" data-diwaniya="MA">🇲🇦 المغرب</button>
-          </div>
-
-          <button id="joinPublicRoomBtn" type="button" class="btn-public-enter btn-public-full">
-            دخول الديوانية المختارة 💬
-          </button>
-        </div>
+        <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
+          <span class="tile-badge">متواجد: <b id="landingPublicCount">0</b></span>
+          <span class="tile-icon">🌐</span>
+          <strong class="tile-title">ديوانيات الدول</strong>
+          <span class="tile-sub">غرفة جماعية مخصصة لكل دولة عربية</span>
+        </button>
       </div>
 
       <p class="legal-note">
@@ -137,7 +99,6 @@
 
     <!-- 2. شاشة الدردشة الثنائية العشوائية والألعاب -->
     <section id="chatView" class="chat-shell glass hidden" aria-label="غرفة الدردشة الثنائية">
-      <!-- رأس الغرفة -->
       <div class="chat-header">
         <div class="partner-info">
           <div class="partner-avatar" id="partnerAvatar">👤</div>
@@ -176,16 +137,13 @@
         </div>
       </div>
 
-      <!-- منطقة الرسائل والألعاب -->
       <div id="messagesContainer" class="messages-area" role="log" aria-live="polite"></div>
 
-      <!-- مؤشر الكتابة -->
       <div id="typingIndicator" class="typing-bar hidden">
         <span class="typing-dots"><span></span><span></span><span></span></span>
         <span>الطرف الآخر يكتب الآن...</span>
       </div>
 
-      <!-- نموذج الإرسال -->
       <form id="chatForm" class="chat-input-bar">
         <input
           id="messageInput"
@@ -240,6 +198,29 @@
     </section>
   </main>
 
+  <!-- نافذة اختيار ديوانية الدولة (تفتح عند الضغط على زر ديوانيات الدول) -->
+  <div id="diwaniyaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="diwaniyaModalTitle">
+    <div class="modal-card modal-diwaniya glass">
+      <div class="modal-header">
+        <h3 id="diwaniyaModalTitle">🌐 اختر ديوانية الدولة</h3>
+        <button id="closeDiwaniyaModalBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
+      </div>
+
+      <div class="field-group">
+        <label for="publicNicknameInput" class="field-label">اسم مستعار مؤقت (اختياري)</label>
+        <input
+          id="publicNicknameInput"
+          type="text"
+          maxlength="18"
+          placeholder="اتركه فارغاً لتوليد اسم تلقائي..."
+          class="input-control"
+        />
+      </div>
+
+      <div id="diwaniyaCountryGrid" class="diwaniya-country-grid"></div>
+    </div>
+  </div>
+
   <!-- تذييل الحقوق والمطوّر -->
   <footer class="site-footer">
     <div class="footer-inner">
@@ -270,8 +251,8 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/audio.js?v=3.1"></script>
-  <script src="/js/gamesUI.js?v=3.1"></script>
-  <script src="/js/app.js?v=3.1"></script>
+  <script src="/js/audio.js?v=3.2"></script>
+  <script src="/js/gamesUI.js?v=3.2"></script>
+  <script src="/js/app.js?v=3.2"></script>
 </body>
 </html>
