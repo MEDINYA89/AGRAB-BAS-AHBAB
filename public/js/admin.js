@@ -64,6 +64,7 @@
     liveQueue: document.getElementById('liveQueue'),
     liveBans: document.getElementById('liveBans'),
     liveMemory: document.getElementById('liveMemory'),
+    activeRoomsList: document.getElementById('activeRoomsList'),
 
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
@@ -180,7 +181,7 @@
     dom.dashboardApp.classList.remove('hidden');
     loadOverview();
     if (!state.pollTimer) {
-      state.pollTimer = setInterval(loadOverview, 8000);
+      state.pollTimer = setInterval(loadOverview, 5000);
     }
   }
 
@@ -228,6 +229,7 @@
     renderTimeline(report.timeline || []);
     renderCountries(report.countries || {});
     renderGames(report.gameBreakdown || {});
+    renderActiveRooms(live.activeRoomsList || []);
     renderActiveDiwaniyas(live.diwaniyaCounts || {}, live.diwaniyaStoredMsgs || 0);
 
     if (securityPosture) renderSecurityPosture(securityPosture);
@@ -245,6 +247,39 @@
     const timeStr = new Date(info.sentAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     dom.lastBroadcastBox.textContent = `آخر إعلان (${timeStr} — وصل إلى ${info.sentTo} متصل): «${info.text}»`;
     dom.lastBroadcastBox.classList.remove('hidden');
+  }
+
+  function renderActiveRooms(rooms) {
+    if (!dom.activeRoomsList) return;
+    dom.activeRoomsList.replaceChildren();
+    if (!rooms.length) {
+      dom.activeRoomsList.appendChild(el('p', 'empty-note', 'لا توجد غرف دردشة ثنائية نشطة في هذه اللحظة.'));
+      return;
+    }
+
+    rooms.forEach((r) => {
+      const row = el('div', 'ban-row');
+      const mins = Math.floor((r.durationSec || 0) / 60);
+      const secs = (r.durationSec || 0) % 60;
+      const gameTag = r.activeGame ? ` • 🎮 ${GAME_LABELS[r.activeGame] || r.activeGame}` : '';
+      const info = `${r.countryA.flag} ${r.countryA.name} ↔ ${r.countryB.flag} ${r.countryB.name} • المدة: ${mins}د ${secs}ث${gameTag}`;
+      row.appendChild(el('span', '', info));
+
+      const closeBtn = el('button', 'btn-ban-xs', '🛑 إنهاء الغرفة');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', async () => {
+        const res = await api('/api/admin/rooms/close', {
+          method: 'POST',
+          body: JSON.stringify({ roomId: r.roomId })
+        });
+        if (res.ok) {
+          showToast('تم إنهاء الغرفة الثنائية بنجاح 🛑');
+          loadOverview();
+        }
+      });
+      row.appendChild(closeBtn);
+      dom.activeRoomsList.appendChild(row);
+    });
   }
 
   function renderActiveDiwaniyas(countsObj, storedMsgs) {

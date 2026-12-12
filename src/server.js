@@ -330,7 +330,19 @@ function createAppServer() {
       },
       live: {
         online: io.engine.clientsCount,
-        activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
+        activeRooms: roomActivity.size,
+        activeRoomsList: Array.from(roomActivity.entries()).map(([roomId, meta]) => {
+          const nowTs = Date.now();
+          return {
+            roomId,
+            shortId: roomId.slice(0, 12),
+            countryA: meta.countryA || { flag: '🌍', name: 'الوطن العربي' },
+            countryB: meta.countryB || { flag: '🌍', name: 'الوطن العربي' },
+            durationSec: Math.max(0, Math.floor((nowTs - (meta.createdAt || meta.lastActivityAt)) / 1000)),
+            idleSec: Math.max(0, Math.floor((nowTs - meta.lastActivityAt) / 1000)),
+            activeGame: meta.activeGame || null
+          };
+        }),
         publicRoomUsers: publicRoomMembers.size,
         diwaniyaCounts: getDiwaniyaCounts(),
         diwaniyaStoredMsgs: Array.from(diwaniyaHistories.values()).reduce((s, arr) => s + arr.length, 0),
@@ -382,6 +394,30 @@ function createAppServer() {
       });
     }
     res.json({ ok: true, clearedRoom: 'ALL_ROOMS' });
+  });
+
+  app.post('/api/admin/rooms/close', requireAdmin, (req, res) => {
+    const roomId = String((req.body && req.body.roomId) || '').trim();
+    const meta = roomActivity.get(roomId);
+    if (!meta) {
+      return res.json({ ok: true, closed: false });
+    }
+    const sockA = io.sockets.sockets.get(meta.socketA);
+    const sockB = io.sockets.sockets.get(meta.socketB);
+    matchmaker.leaveRoom(meta.socketA);
+    gameEngine.clearRoom(roomId);
+    roomActivity.delete(roomId);
+    const reason = 'تم إنهاء الغرفة من قِبل الإدارة.';
+    if (sockA) {
+      sockA.leave(roomId);
+      sockA.emit('partner_disconnected', { reason });
+    }
+    if (sockB) {
+      sockB.leave(roomId);
+      sockB.emit('partner_disconnected', { reason });
+    }
+    broadcastStats();
+    return res.json({ ok: true, closed: true });
   });
 
   app.post('/api/admin/bans/ban', requireAdmin, (req, res) => {
@@ -554,11 +590,16 @@ function createAppServer() {
 
     seekerSocket.join(roomId);
     partnerSocket.join(roomId);
+    const nowTs = Date.now();
     roomActivity.set(roomId, {
-      lastActivityAt: Date.now(),
+      createdAt: nowTs,
+      lastActivityAt: nowTs,
       warned: false,
       socketA: seeker.socketId,
-      socketB: partner.socketId
+      socketB: partner.socketId,
+      countryA: seeker.country,
+      countryB: partner.country,
+      activeGame: null
     });
     analytics.recordMatch();
 
@@ -968,6 +1009,8 @@ function createAppServer() {
 
       if (['icebreaker', 'wyr', 'rps', 'ttt', 'c4', 'chess', 'basra'].includes(gameType)) {
         analytics.recordGame(gameType);
+        const rMeta = roomActivity.get(roomInfo.roomId);
+        if (rMeta) rMeta.activeGame = gameType;
       }
 
       if (gameType === 'icebreaker') {

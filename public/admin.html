@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/admin.css?v=4.0" />
+  <link rel="stylesheet" href="/css/admin.css?v=4.1" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -135,6 +135,14 @@
             <strong class="kpi-value" id="liveMemory">0 MB</strong>
             <span class="kpi-ico">🧠</span>
           </div>
+        </section>
+
+        <section class="panel glass">
+          <div class="panel-head">
+            <h4>💬 الغرف الثنائية النشطة الآن (بدون عرض محتوى الرسائل حفاظاً على الخصوصية)</h4>
+            <span class="panel-hint" id="activeRoomsHint">تتحدث تلقائياً كل 5 ثوانٍ</span>
+          </div>
+          <div id="activeRoomsList" class="bans-list"></div>
         </section>
 
         <section class="section-head">
@@ -414,6 +422,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=4.0"></script>
+  <script src="/js/admin.js?v=4.1"></script>
 </body>
 </html>
