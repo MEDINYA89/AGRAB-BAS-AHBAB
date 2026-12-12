@@ -276,6 +276,43 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       body: JSON.stringify(backupJson)
     });
     assert.equal(restoreRes.status, 200);
+
+    // v4.4: /api/app-status synced with Admin Maintenance & APK Update settings
+    const appUpdateRes = await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
+      body: JSON.stringify({
+        maintenanceMode: true,
+        maintenanceMessage: 'صيانة تجريبية سريعة',
+        appLatestVersion: '4.5',
+        appLatestVersionCode: 7,
+        appForceUpdate: true
+      })
+    });
+    assert.equal(appUpdateRes.status, 200);
+
+    const statusRes = await fetch(`http://127.0.0.1:${port}/api/app-status`);
+    assert.equal(statusRes.status, 200);
+    const statusBody = await statusRes.json();
+    assert.equal(statusBody.ok, true);
+    assert.equal(statusBody.maintenance.enabled, true);
+    assert.equal(statusBody.maintenance.message, 'صيانة تجريبية سريعة');
+    assert.equal(statusBody.appUpdate.latestVersion, '4.5');
+    assert.equal(statusBody.appUpdate.latestVersionCode, 7);
+    assert.equal(statusBody.appUpdate.forceUpdate, true);
+    assert.equal(statusBody.online, 0);
+
+    // Restore maintenanceMode back to false so local analytics.json stays clean
+    await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
+      body: JSON.stringify({
+        maintenanceMode: false,
+        appLatestVersion: '4.4',
+        appLatestVersionCode: 6,
+        appForceUpdate: false
+      })
+    });
   } finally {
     await instance.close();
   }
@@ -363,4 +400,26 @@ test('MediaValidator allows valid PNG/audio and blocks SVG XSS & spoofed image s
   // Valid short audio/webm payload
   const validAudio = `data:audio/webm;codecs=opus;base64,${Buffer.alloc(256, 1).toString('base64')}`;
   assert.equal(validateMediaDataUrl('audio', validAudio).valid, true);
+});
+
+test('RateLimiter liveActiveCountForIp mode prevents connection counter leaks', () => {
+  const rl = new RateLimiter({
+    maxConnectionsPerIp: 3,
+    maxMessagesPerWindow: 5,
+    messageWindowMs: 5000,
+    maxActionsPerWindow: 10,
+    actionWindowMs: 5000,
+    reportBanThreshold: 3,
+    reportBanDurationMs: 60000
+  });
+  try {
+    // 10 repeated handshakes when actual live socket count is 1 must ALWAYS succeed (no leak!)
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal(rl.registerConnection('ipLive', 1).allowed, true);
+    }
+    // Only when real live sockets reach maxConnectionsPerIp (3) is the next connection rejected
+    assert.equal(rl.registerConnection('ipLive', 3).allowed, false);
+  } finally {
+    rl.destroy();
+  }
 });

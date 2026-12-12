@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="author" content="معاذ مبارك" />
-  <title>مركز قيادة أغراب بس أحباب | لوحة التحكم v4.0</title>
+  <title>مركز قيادة أغراب بس أحباب | لوحة التحكم v4.4</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/admin.css?v=4.1" />
+  <link rel="stylesheet" href="/css/admin.css?v=4.4" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -101,13 +101,14 @@
       <div class="tab-pane" data-pane="overview">
         <section class="section-head">
           <h3>⚡ الحالة اللحظية للخادم (Live)</h3>
-          <span class="live-chip"><span class="dot"></span> تحديث تلقائي كل 8 ثوانٍ</span>
+          <span class="live-chip"><span class="dot"></span> تحديث تلقائي كل 5 ثوانٍ</span>
         </section>
 
         <section class="kpi-grid kpi-live-6">
           <div class="kpi-card glass accent-emerald">
-            <span class="kpi-label">متصلون الآن</span>
+            <span class="kpi-label">متصلون الآن (فعلي)</span>
             <strong class="kpi-value" id="liveOnline">0</strong>
+            <span class="kpi-sub" id="liveOnlineBreakdown">📲 تطبيق: 0 • 🌐 ويب: 0</span>
             <span class="kpi-ico">🟢</span>
           </div>
           <div class="kpi-card glass accent-cyan">
@@ -297,6 +298,49 @@
 
             <div class="panel glass">
               <div class="panel-head">
+                <h4>📲 التحكم بتطبيق الأندرويد والتحديثات (APK)</h4>
+                <span class="panel-hint" id="apkOnlineBadge">متصلون من التطبيق: 0</span>
+              </div>
+              <form id="appUpdateForm" class="app-update-form">
+                <div class="app-ver-grid">
+                  <div>
+                    <label for="appLatestVersionInput" class="field-label">الإصدار الأحدث</label>
+                    <input id="appLatestVersionInput" type="text" maxlength="20" placeholder="4.4" class="input-control" />
+                  </div>
+                  <div>
+                    <label for="appLatestVersionCodeInput" class="field-label">كود الإصدار</label>
+                    <input id="appLatestVersionCodeInput" type="number" min="1" max="9999" placeholder="6" class="input-control" />
+                  </div>
+                  <div>
+                    <label for="appMinVersionCodeInput" class="field-label">أدنى كود إلزامي</label>
+                    <input id="appMinVersionCodeInput" type="number" min="1" max="9999" placeholder="1" class="input-control" />
+                  </div>
+                </div>
+
+                <div class="toggle-row">
+                  <div>
+                    <strong>⚡ فرض تحديث إجباري (Force Update)</strong>
+                    <span>إلزام جميع الإصدارات الأقدم بتحميل التحديث قبل الدخول</span>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="toggleAppForceUpdate" /><span class="slider"></span></label>
+                </div>
+
+                <div>
+                  <label for="appUpdateMsgInput" class="field-label">رسالة التحديث للمستخدمين داخل التطبيق</label>
+                  <input id="appUpdateMsgInput" type="text" maxlength="250" class="input-control" placeholder="اكتب ما الجديد في هذا التحديث..." />
+                </div>
+
+                <div>
+                  <label for="appDownloadUrlInput" class="field-label">رابط تحميل ملف APK المباشر</label>
+                  <input id="appDownloadUrlInput" type="url" maxlength="300" class="input-control" placeholder="https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk" />
+                </div>
+
+                <button type="submit" class="btn-primary-sm">💾 حفظ وبث حالة التحديث للتطبيقات الآن</button>
+              </form>
+            </div>
+
+            <div class="panel glass">
+              <div class="panel-head">
                 <h4>🚫 قائمة الكلمات المحظورة الإضافية</h4>
                 <span class="panel-hint">يمكنك إضافة عدة كلمات مفصولة بفاصلة</span>
               </div>
@@ -422,6 +466,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=4.1"></script>
+  <script src="/js/admin.js?v=4.4"></script>
 </body>
 </html>

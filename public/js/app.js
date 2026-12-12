@@ -51,7 +51,7 @@
     turnstileVerified: true,
     maintenanceMode: false,
     maintenanceMessage: '',
-    liveStats: { online: 1, waiting: 0, activeRooms: 0, publicRoomCount: 0 },
+    liveStats: { online: 0, waiting: 0, activeRooms: 0, publicRoomCount: 0 },
     typingTimer: null,
     waitingHintTimer: null,
     autoNextTimer: null
@@ -136,6 +136,9 @@
     confirmReportBtn: document.getElementById('confirmReportBtn'),
     cancelReportBtn: document.getElementById('cancelReportBtn'),
     dismissReportBtn: document.getElementById('dismissReportBtn'),
+    maintenanceOverlay: document.getElementById('maintenanceOverlay'),
+    maintenanceOverlayMsg: document.getElementById('maintenanceOverlayMsg'),
+    maintenanceRetryBtn: document.getElementById('maintenanceRetryBtn'),
     toastHost: document.getElementById('toastHost')
   };
 
@@ -160,6 +163,38 @@
     setTimeout(() => {
       toast.remove();
     }, duration);
+  }
+
+  function applyMaintenanceState(enabled, message) {
+    state.maintenanceMode = Boolean(enabled);
+    state.maintenanceMessage = message || 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!';
+    if (dom.maintenanceOverlayMsg) {
+      dom.maintenanceOverlayMsg.textContent = state.maintenanceMessage;
+    }
+    if (dom.maintenanceOverlay) {
+      dom.maintenanceOverlay.classList.toggle('hidden', !state.maintenanceMode);
+    }
+    if (state.maintenanceMode && (state.inChatView || state.inPublicRoom)) {
+      panicExitToHome();
+    }
+    if (window.AghrabNative && typeof window.AghrabNative.onMaintenanceChanged === 'function') {
+      try {
+        window.AghrabNative.onMaintenanceChanged(state.maintenanceMode, state.maintenanceMessage);
+      } catch {
+        // تجاهل إن لم يكن الجسر متاحاً
+      }
+    }
+  }
+
+  function notifyNativeAppUpdate(appUpdate) {
+    if (!appUpdate || !window.AghrabNative || typeof window.AghrabNative.onAppUpdatePolicy !== 'function') {
+      return;
+    }
+    try {
+      window.AghrabNative.onAppUpdatePolicy(JSON.stringify(appUpdate));
+    } catch {
+      // تجاهل
+    }
   }
 
   function clearMessagesFromDOM() {
@@ -503,11 +538,16 @@
 
     socket.on('platform_policy_update', (policy = {}) => {
       if (typeof policy.maintenanceMode === 'boolean') {
-        state.maintenanceMode = policy.maintenanceMode;
-        state.maintenanceMessage = policy.maintenanceMessage || '';
-        if (state.maintenanceMode) {
+        const wasMaint = state.maintenanceMode;
+        applyMaintenanceState(policy.maintenanceMode, policy.maintenanceMessage);
+        if (policy.maintenanceMode) {
           showToast(`🚧 ${state.maintenanceMessage}`, 5000);
+        } else if (wasMaint) {
+          showToast('✅ انتهت الصيانة! أهلاً بك مجدداً في أغراب بس أحباب.', 4500);
         }
+      }
+      if (policy.appUpdate) {
+        notifyNativeAppUpdate(policy.appUpdate);
       }
       if (typeof policy.publicRoomEnabled === 'boolean') {
         state.publicRoomEnabled = policy.publicRoomEnabled;
@@ -664,6 +704,23 @@
 
     socket.on('game_event', (payload) => gamesUI.handleEvent(payload));
     socket.on('game_update', (payload) => gamesUI.handleUpdate(payload));
+
+    socket.on('disconnect', () => {
+      if (dom.onlineCount) dom.onlineCount.textContent = '…';
+    });
+
+    const cleanDisconnect = () => {
+      if (socket && socket.connected) {
+        socket.disconnect();
+      }
+    };
+
+    // إتاحة دالة قطع الاتصال النظيف لتطبيق الأندرويد عند الإغلاق أو الخروج
+    window.__aghrabDisconnect = cleanDisconnect;
+
+    // قطع الاتصال فورياً عند إغلاق الصفحة أو التطبيق حتى ينخفض عدّاد المتصلين لحظياً بدقة 100%
+    window.addEventListener('pagehide', cleanDisconnect);
+    window.addEventListener('beforeunload', cleanDisconnect);
   }
 
   async function loadConfigAndConnect() {
@@ -705,10 +762,9 @@
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
       }
 
-      if (cfg.maintenanceMode) {
-        state.maintenanceMode = true;
-        state.maintenanceMessage = cfg.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.';
-        showToast(`🚧 ${state.maintenanceMessage}`, 5500);
+      applyMaintenanceState(Boolean(cfg.maintenanceMode), cfg.maintenanceMessage);
+      if (cfg.appUpdate) {
+        notifyNativeAppUpdate(cfg.appUpdate);
       }
 
       if (cfg.turnstileSiteKey) {
@@ -1062,6 +1118,30 @@
       });
     }
   });
+
+  if (dom.maintenanceRetryBtn) {
+    dom.maintenanceRetryBtn.addEventListener('click', async () => {
+      try {
+        const base = socketUrl || '';
+        const res = await fetch(`${base}/api/app-status`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.maintenance) {
+          applyMaintenanceState(Boolean(data.maintenance.enabled), data.maintenance.message);
+          if (!data.maintenance.enabled) {
+            showToast('✅ عادت المنصة للعمل! أهلاً بك مجدداً.', 4000);
+          } else {
+            showToast('🚧 المنصة لا تزال قيد الصيانة حالياً.', 3000);
+          }
+        }
+        if (data && data.appUpdate) {
+          notifyNativeAppUpdate(data.appUpdate);
+        }
+      } catch {
+        showToast('تعذر التحقق حالياً، حاول بعد لحظة.');
+      }
+    });
+  }
 
   loadConfigAndConnect();
 })();

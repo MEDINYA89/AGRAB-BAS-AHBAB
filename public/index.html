@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=4.2" />
+  <link rel="stylesheet" href="/css/style.css?v=4.4" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -44,7 +44,7 @@
 
         <div class="online-badge" title="عدد المتصلين الآن">
           <span class="pulse-dot"></span>
-          <span>متصل الآن: <strong id="onlineCount">1</strong></span>
+          <span>متصل الآن: <strong id="onlineCount">…</strong></span>
         </div>
       </div>
     </div>
@@ -272,6 +272,18 @@
     </div>
   </footer>
 
+  <!-- شاشة وضع الصيانة الحية (مربوطة مباشرة بلوحة التحكم) -->
+  <div id="maintenanceOverlay" class="maint-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="maintenanceOverlayTitle">
+    <div class="maint-card glass">
+      <img src="/assets/logo-icon.png" alt="أغراب بس أحباب" class="maint-logo" draggable="false" />
+      <span class="maint-badge">🚧 وضع الصيانة مفعّل</span>
+      <h2 id="maintenanceOverlayTitle">المنصة قيد التطوير والصيانة حالياً</h2>
+      <p id="maintenanceOverlayMsg" class="maint-desc">نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!</p>
+      <button id="maintenanceRetryBtn" type="button" class="btn-maint-retry">🔄 التحقق من عودة المنصة</button>
+      <p class="maint-credit">برمجة وتطوير <strong>معاذ مبارك</strong></p>
+    </div>
+  </div>
+
   <!-- إشعار عائم (Toast) -->
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
 
@@ -293,9 +305,9 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/audio.js?v=3.5"></script>
-  <script src="/js/gamesUI.js?v=3.5"></script>
-  <script src="/js/mediaTools.js?v=3.5"></script>
-  <script src="/js/app.js?v=3.5"></script>
+  <script src="/js/audio.js?v=4.4"></script>
+  <script src="/js/gamesUI.js?v=4.4"></script>
+  <script src="/js/mediaTools.js?v=4.4"></script>
+  <script src="/js/app.js?v=4.4"></script>
 </body>
 </html>

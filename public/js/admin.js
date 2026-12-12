@@ -59,6 +59,8 @@
     dashTabs: document.getElementById('dashTabs'),
 
     liveOnline: document.getElementById('liveOnline'),
+    liveOnlineBreakdown: document.getElementById('liveOnlineBreakdown'),
+    apkOnlineBadge: document.getElementById('apkOnlineBadge'),
     liveRooms: document.getElementById('liveRooms'),
     livePublicUsers: document.getElementById('livePublicUsers'),
     liveQueue: document.getElementById('liveQueue'),
@@ -89,6 +91,14 @@
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
+
+    appUpdateForm: document.getElementById('appUpdateForm'),
+    appLatestVersionInput: document.getElementById('appLatestVersionInput'),
+    appLatestVersionCodeInput: document.getElementById('appLatestVersionCodeInput'),
+    appMinVersionCodeInput: document.getElementById('appMinVersionCodeInput'),
+    toggleAppForceUpdate: document.getElementById('toggleAppForceUpdate'),
+    appUpdateMsgInput: document.getElementById('appUpdateMsgInput'),
+    appDownloadUrlInput: document.getElementById('appDownloadUrlInput'),
 
     addWordForm: document.getElementById('addWordForm'),
     newBadWordInput: document.getElementById('newBadWordInput'),
@@ -207,6 +217,12 @@
 
     // 6 مؤشرات حية
     dom.liveOnline.textContent = String(live.online);
+    if (dom.liveOnlineBreakdown) {
+      dom.liveOnlineBreakdown.textContent = `📲 تطبيق: ${live.apkUsers || 0} • 🌐 ويب: ${live.webUsers || 0}`;
+    }
+    if (dom.apkOnlineBadge) {
+      dom.apkOnlineBadge.textContent = `متصلون من التطبيق: ${live.apkUsers || 0}`;
+    }
     dom.liveRooms.textContent = String(live.activeRooms);
     dom.livePublicUsers.textContent = String(live.publicRoomUsers || 0);
     dom.liveQueue.textContent = String(live.waitingQueue);
@@ -426,6 +442,24 @@
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
     }
+    if (dom.appLatestVersionInput && document.activeElement !== dom.appLatestVersionInput) {
+      dom.appLatestVersionInput.value = s.appLatestVersion || '4.4';
+    }
+    if (dom.appLatestVersionCodeInput && document.activeElement !== dom.appLatestVersionCodeInput) {
+      dom.appLatestVersionCodeInput.value = String(s.appLatestVersionCode || 6);
+    }
+    if (dom.appMinVersionCodeInput && document.activeElement !== dom.appMinVersionCodeInput) {
+      dom.appMinVersionCodeInput.value = String(s.appMinVersionCode || 1);
+    }
+    if (dom.toggleAppForceUpdate) {
+      dom.toggleAppForceUpdate.checked = Boolean(s.appForceUpdate);
+    }
+    if (dom.appUpdateMsgInput && document.activeElement !== dom.appUpdateMsgInput) {
+      dom.appUpdateMsgInput.value = s.appUpdateMessage || '';
+    }
+    if (dom.appDownloadUrlInput && document.activeElement !== dom.appDownloadUrlInput) {
+      dom.appDownloadUrlInput.value = s.appDownloadUrl || `${window.location.origin}/downloads/aghrab-bas-ahbab.apk`;
+    }
 
     dom.customWordsChips.replaceChildren();
     const words = s.customBannedWords || [];
@@ -635,6 +669,23 @@
   dom.saveMaintMsgBtn.addEventListener('click', () => {
     saveSettingsPatch({ maintenanceMessage: dom.maintenanceMsgInput.value }, 'تم حفظ رسالة الصيانة ✅');
   });
+
+  if (dom.appUpdateForm) {
+    dom.appUpdateForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      saveSettingsPatch(
+        {
+          appLatestVersion: dom.appLatestVersionInput.value.trim(),
+          appLatestVersionCode: Number(dom.appLatestVersionCodeInput.value) || 6,
+          appMinVersionCode: Number(dom.appMinVersionCodeInput.value) || 1,
+          appForceUpdate: Boolean(dom.toggleAppForceUpdate.checked),
+          appUpdateMessage: dom.appUpdateMsgInput.value.trim(),
+          appDownloadUrl: dom.appDownloadUrlInput.value.trim()
+        },
+        'تم حفظ وبث إعدادات التحديث لجميع تطبيقات الأندرويد بنجاح 📲✅'
+      );
+    });
+  }
 
   // إضافة كلمات متعددة مفصولة بفاصلة
   dom.addWordForm.addEventListener('submit', (e) => {

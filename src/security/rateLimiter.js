@@ -34,7 +34,7 @@ class RateLimiter {
     return { banned: true, remainingSec: Math.ceil((expiresAt - now) / 1000) };
   }
 
-  registerConnection(ipHash) {
+  registerConnection(ipHash, liveActiveCountForIp = null) {
     const banStatus = this.isBanned(ipHash);
     if (banStatus.banned) {
       return {
@@ -43,7 +43,12 @@ class RateLimiter {
       };
     }
 
-    const current = this.connectionsByIp.get(ipHash) || 0;
+    // استخدام العدد الفعلي الحي من Socket.io إن توفر لمنع أي تسريب عدّاد نهائياً
+    const current =
+      typeof liveActiveCountForIp === 'number'
+        ? liveActiveCountForIp
+        : this.connectionsByIp.get(ipHash) || 0;
+
     if (current >= this.limits.maxConnectionsPerIp) {
       return {
         allowed: false,
@@ -51,7 +56,9 @@ class RateLimiter {
       };
     }
 
-    this.connectionsByIp.set(ipHash, current + 1);
+    if (typeof liveActiveCountForIp !== 'number') {
+      this.connectionsByIp.set(ipHash, current + 1);
+    }
     return { allowed: true };
   }
 

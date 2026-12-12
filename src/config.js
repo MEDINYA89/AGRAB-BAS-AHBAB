@@ -139,7 +139,7 @@ module.exports = {
   ROOM_IDLE_WARN_MS: 3 * 60 * 1000, // تنبيه بعد 3 دقائق صمت
   ROOM_IDLE_TIMEOUT_MS: 4 * 60 * 1000, // إغلاق تلقائي بعد 4 دقائق صمت
   RATE_LIMITS: {
-    maxConnectionsPerIp: Number(process.env.MAX_CONNECTIONS_PER_IP) || 6,
+    maxConnectionsPerIp: Number(process.env.MAX_CONNECTIONS_PER_IP) || 30,
     maxMessagesPerWindow: Number(process.env.MAX_MESSAGES_PER_WINDOW) || 6,
     messageWindowMs: Number(process.env.MESSAGE_WINDOW_MS) || 5000,
     maxMessageLength: Number(process.env.MAX_MESSAGE_LENGTH) || 800,

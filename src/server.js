@@ -173,6 +173,31 @@ function createAppServer() {
     });
   });
 
+  function getAppUpdatePayload() {
+    const s = analytics.settings;
+    return {
+      latestVersion: s.appLatestVersion || '4.4',
+      latestVersionCode: Number(s.appLatestVersionCode) || 6,
+      minVersionCode: Number(s.appMinVersionCode) || 1,
+      forceUpdate: Boolean(s.appForceUpdate),
+      message: s.appUpdateMessage || 'تحديث جديد متاح للتطبيق.',
+      downloadUrl: s.appDownloadUrl || 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
+    };
+  }
+
+  // نقطة فحص حالة الصيانة والتحديثات الفورية لتطبيق الأندرويد (APK) والويب
+  app.get('/api/app-status', (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      online: getRealOnlineCount(),
+      maintenance: {
+        enabled: Boolean(analytics.settings.maintenanceMode),
+        message: analytics.settings.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.'
+      },
+      appUpdate: getAppUpdatePayload()
+    });
+  });
+
   // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع
   app.get('/api/config', configHttpLimiter, (req, res) => {
     const detectedCountry = detectCountryFromHeaders(req.headers);
@@ -190,6 +215,7 @@ function createAppServer() {
       clientToken,
       maintenanceMode: analytics.settings.maintenanceMode,
       maintenanceMessage: analytics.settings.maintenanceMessage,
+      appUpdate: getAppUpdatePayload(),
       piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
       publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
       mediaSharingEnabled: analytics.settings.mediaSharingEnabled !== false,
@@ -300,8 +326,8 @@ function createAppServer() {
 
   const io = new Server(server, {
     maxHttpBufferSize: 1.2 * 1024 * 1024, // 1.2 MB لدعم الصور المضغوطة والرسائل الصوتية القصيرة بأمان
-    pingTimeout: 20000,
-    pingInterval: 25000,
+    pingTimeout: 10000,
+    pingInterval: 10000,
     cors: {
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
@@ -313,10 +339,44 @@ function createAppServer() {
     }
   });
 
+  // حساب العدد الفعلي الحقيقي للمتصلين الموثّقين فقط (بدون أي جلسات شبحية أو مصافحات معلّقة)
+  function getRealOnlineCount(excludeSocketId = null) {
+    let count = 0;
+    for (const s of io.sockets.sockets.values()) {
+      if (s.connected && s.id !== excludeSocketId) count += 1;
+    }
+    return count;
+  }
+
+  function getOnlineBreakdown(excludeSocketId = null) {
+    let online = 0;
+    let apkUsers = 0;
+    let webUsers = 0;
+    for (const s of io.sockets.sockets.values()) {
+      if (!s.connected || s.id === excludeSocketId) continue;
+      online += 1;
+      if (s.data && s.data.clientType === 'apk') {
+        apkUsers += 1;
+      } else {
+        webUsers += 1;
+      }
+    }
+    return { online, apkUsers, webUsers };
+  }
+
+  function getLiveIpConnectionCount(ipHash) {
+    let count = 0;
+    for (const s of io.sockets.sockets.values()) {
+      if (s.connected && s.data && s.data.ipHash === ipHash) count += 1;
+    }
+    return count;
+  }
+
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
     const allowedPeriods = ['today', '7d', '30d', 'all'];
     const period = allowedPeriods.includes(req.query.period) ? req.query.period : 'today';
     const report = analytics.getReportForPeriod(period);
+    const breakdown = getOnlineBreakdown();
 
     res.json({
       ok: true,
@@ -329,7 +389,9 @@ function createAppServer() {
         turnstileEnabled: Boolean(config.TURNSTILE_SECRET_KEY)
       },
       live: {
-        online: io.engine.clientsCount,
+        online: breakdown.online,
+        apkUsers: breakdown.apkUsers,
+        webUsers: breakdown.webUsers,
         activeRooms: roomActivity.size,
         activeRoomsList: Array.from(roomActivity.entries()).map(([roomId, meta]) => {
           const nowTs = Date.now();
@@ -371,6 +433,7 @@ function createAppServer() {
     io.emit('platform_policy_update', {
       maintenanceMode: updated.maintenanceMode,
       maintenanceMessage: updated.maintenanceMessage,
+      appUpdate: getAppUpdatePayload(),
       piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled,
       publicRoomEnabled: updated.publicRoomEnabled !== false,
       mediaSharingEnabled: updated.mediaSharingEnabled !== false
@@ -461,6 +524,7 @@ function createAppServer() {
     io.emit('platform_policy_update', {
       maintenanceMode: analytics.settings.maintenanceMode,
       maintenanceMessage: analytics.settings.maintenanceMessage,
+      appUpdate: getAppUpdatePayload(),
       piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
       publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
       mediaSharingEnabled: analytics.settings.mediaSharingEnabled !== false
@@ -483,7 +547,7 @@ function createAppServer() {
     if (!message) {
       return res.status(400).json({ ok: false, error: 'يرجى كتابة نص الإعلان أولاً.' });
     }
-    const sentTo = io.engine.clientsCount;
+    const sentTo = getRealOnlineCount();
     const sentAt = new Date().toISOString();
     lastBroadcastInfo = { text: message, sentTo, sentAt };
     io.emit('admin_broadcast', {
@@ -536,11 +600,11 @@ function createAppServer() {
   // =========================================================================
   // منطق الاتصال اللحظي Socket.io
   // =========================================================================
-  function broadcastStats() {
+  function broadcastStats(excludeSocketId = null) {
     io.emit('platform_stats', {
-      online: io.engine.clientsCount,
+      online: getRealOnlineCount(excludeSocketId),
       waiting: matchmaker.getQueueLength(),
-      activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
+      activeRooms: roomActivity.size,
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts()
     });
@@ -720,12 +784,15 @@ function createAppServer() {
       return next(new Error(tokenCheck.reason));
     }
 
-    const reg = rateLimiter.registerConnection(ipHash);
+    const liveForIp = getLiveIpConnectionCount(ipHash);
+    const reg = rateLimiter.registerConnection(ipHash, liveForIp);
     if (!reg.allowed) {
       return next(new Error(reg.reason));
     }
 
+    const ua = String(socket.handshake.headers['user-agent'] || '');
     socket.data.ipHash = ipHash;
+    socket.data.clientType = ua.includes('AghrabAndroidApp') ? 'apk' : 'web';
     socket.data.sessionId = generateEphemeralSessionId();
     socket.data.detectedCountry = detectCountryFromHeaders(socket.handshake.headers);
     socket.data.verifiedHuman = !config.TURNSTILE_SECRET_KEY;
@@ -1346,7 +1413,7 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
-      broadcastStats();
+      broadcastStats(socket.id);
     });
   });
 

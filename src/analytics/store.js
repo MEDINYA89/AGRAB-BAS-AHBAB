@@ -55,7 +55,13 @@ class AnalyticsStore {
       mediaSharingEnabled: true,
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
-      customBannedWords: []
+      customBannedWords: [],
+      appLatestVersion: '4.4',
+      appLatestVersionCode: 6,
+      appMinVersionCode: 1,
+      appForceUpdate: false,
+      appUpdateMessage: 'تحديث جديد متاح لتطبيق «أغراب بس أحباب» يتضمن إصلاح عدّاد المتصلين وربط التطبيق بالصيانة والتحديثات الفورية.',
+      appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
 
@@ -225,6 +231,33 @@ class AnalyticsStore {
     }
     if (typeof patch.maintenanceMessage === 'string' && patch.maintenanceMessage.trim()) {
       this.settings.maintenanceMessage = patch.maintenanceMessage.trim().slice(0, 220);
+    }
+    if (typeof patch.appLatestVersion === 'string' && patch.appLatestVersion.trim()) {
+      this.settings.appLatestVersion = patch.appLatestVersion.trim().slice(0, 24);
+    }
+    if (patch.appLatestVersionCode !== undefined) {
+      const code = Math.floor(Number(patch.appLatestVersionCode));
+      if (Number.isFinite(code) && code >= 1 && code <= 9999) {
+        this.settings.appLatestVersionCode = code;
+      }
+    }
+    if (patch.appMinVersionCode !== undefined) {
+      const minCode = Math.floor(Number(patch.appMinVersionCode));
+      if (Number.isFinite(minCode) && minCode >= 1 && minCode <= 9999) {
+        this.settings.appMinVersionCode = minCode;
+      }
+    }
+    if (typeof patch.appForceUpdate === 'boolean') {
+      this.settings.appForceUpdate = patch.appForceUpdate;
+    }
+    if (typeof patch.appUpdateMessage === 'string' && patch.appUpdateMessage.trim()) {
+      this.settings.appUpdateMessage = patch.appUpdateMessage.trim().slice(0, 260);
+    }
+    if (typeof patch.appDownloadUrl === 'string' && patch.appDownloadUrl.trim()) {
+      const urlStr = patch.appDownloadUrl.trim().slice(0, 300);
+      if (/^https?:\/\//i.test(urlStr)) {
+        this.settings.appDownloadUrl = urlStr;
+      }
     }
     if (Array.isArray(patch.customBannedWords)) {
       const cleaned = [];
