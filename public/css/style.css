@@ -931,6 +931,24 @@ select {
   cursor: default;
 }
 
+.invite-copy-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.16), rgba(99, 102, 241, 0.24));
+  color: #e0f2fe;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.invite-copy-btn:hover {
+  background: var(--grad-btn);
+  border-color: transparent;
+  color: #fff;
+}
+
 /* لوحة إكس أو (Tic-Tac-Toe) */
 .ttt-grid {
   display: grid;

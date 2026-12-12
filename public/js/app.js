@@ -46,6 +46,7 @@
     turnstileVerified: true,
     maintenanceMode: false,
     maintenanceMessage: '',
+    liveStats: { online: 1, waiting: 0, activeRooms: 0 },
     typingTimer: null,
     waitingHintTimer: null
   };
@@ -265,9 +266,16 @@
       showToast(err && err.message ? err.message : 'تعذر الاتصال بالخادم حالياً.');
     });
 
-    socket.on('platform_stats', ({ online }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms }) => {
       if (typeof online === 'number') {
+        state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
+      }
+      if (typeof waiting === 'number') state.liveStats.waiting = waiting;
+      if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
+
+      if (state.inChatView && !state.isConnectedToPartner && dom.partnerAvatar.textContent === '🔍') {
+        dom.partnerSub.textContent = `في محادثات نشطة الآن: ${state.liveStats.activeRooms * 2} • بانتظار شريك: ${state.liveStats.waiting}`;
       }
     });
 
@@ -319,7 +327,7 @@
         body.textContent = 'بمجرد دخول أي شخص جديد سيتم ربطك به تلقائياً مع تنبيه صوتي!';
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
-        copyBtn.className = 'game-choice-btn';
+        copyBtn.className = 'invite-copy-btn';
         copyBtn.textContent = '📋 نسخ رابط المنصة لمشاركته';
         copyBtn.addEventListener('click', async () => {
           try {

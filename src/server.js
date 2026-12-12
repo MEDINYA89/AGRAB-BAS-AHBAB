@@ -388,7 +388,8 @@ function createAppServer() {
   function broadcastStats() {
     io.emit('platform_stats', {
       online: io.engine.clientsCount,
-      waiting: matchmaker.getQueueLength()
+      waiting: matchmaker.getQueueLength(),
+      activeRooms: Math.floor(matchmaker.activeRooms.size / 2)
     });
   }
 
