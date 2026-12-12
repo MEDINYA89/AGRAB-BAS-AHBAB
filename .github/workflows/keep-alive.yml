@@ -1,0 +1,23 @@
+name: Keep Server Awake (Peak Arab Hours — 100% Free)
+
+on:
+  schedule:
+    # يعمل كل 14 دقيقة خلال ساعات الذروة العربية (1:00 ظهراً حتى 1:00 بعد منتصف الليل بتوقيت الأردن/السعودية GMT+3)
+    # إجمالي الاستهلاك ~1,860 دقيقة/شهر — أقل من الحد المجاني (2,000 دقيقة/شهر) في GitHub الخاص
+    - cron: '*/14 10-21 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping /health endpoint on Render
+        run: |
+          STATUS=$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 45 "https://aghrab-bas-ahbab.onrender.com/health")
+          echo "HTTP Status: $STATUS"
+          cat /tmp/health.json || true
+          if [ "$STATUS" != "200" ]; then
+            echo "Health check failed with status $STATUS"
+            exit 1
+          fi
