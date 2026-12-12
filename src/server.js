@@ -60,12 +60,34 @@ function createAppServer() {
   const analytics = new AnalyticsStore();
   // تتبع آخر نشاط لكل غرفة نشطة لإنهاء الغرف الخاملة تلقائياً (AFK Auto-Cleanup)
   const roomActivity = new Map(); // roomId -> { lastActivityAt, warned, socketA, socketB }
-  // الغرفة الجماعية العامة (مؤقتة بالكامل في الذاكرة RAM فقط — آخر 30 رسالة ولا تُخزن أبداً)
-  const PUBLIC_ROOM_ID = 'public_diwaniya_global';
-  const publicRoomMembers = new Map(); // socketId -> { sessionId, nickname, country, ipHash }
-  const publicSessionToSocket = new Map(); // ephemeral sessionId -> { socketId, ipHash }
-  let publicRoomHistory = []; // آخر 30 رسالة مؤقتة في الذاكرة فقط
+  // الديوانيات الجماعية حسب الدولة (مؤقتة بالكامل في الذاكرة RAM فقط — آخر 30 رسالة لكل ديوانية)
   const MAX_PUBLIC_HISTORY = 30;
+  // socketId -> { roomKey, roomChannel, sessionId, nickname, country, ipHash }
+  const publicRoomMembers = new Map();
+  // ephemeral sessionId -> { socketId, ipHash }
+  const publicSessionToSocket = new Map();
+  // countryCode ('ALL','JO','SA',...) -> Array<msg>
+  const diwaniyaHistories = new Map();
+
+  function getDiwaniyaChannel(countryCode) {
+    return `diwaniya_${countryCode}`;
+  }
+
+  function getDiwaniyaCounts() {
+    const counts = {};
+    for (const member of publicRoomMembers.values()) {
+      counts[member.roomKey] = (counts[member.roomKey] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function getDiwaniyaCount(roomKey) {
+    let n = 0;
+    for (const member of publicRoomMembers.values()) {
+      if (member.roomKey === roomKey) n += 1;
+    }
+    return n;
+  }
 
   // محددات معدل طلبات HTTP لحماية المشروع بالكامل من الإغراق والسبام
   const globalHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 140 });
@@ -167,7 +189,8 @@ function createAppServer() {
       maintenanceMessage: analytics.settings.maintenanceMessage,
       piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
       publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
-      publicRoomCount: publicRoomMembers.size
+      publicRoomCount: publicRoomMembers.size,
+      diwaniyaCounts: getDiwaniyaCounts()
     });
   });
 
@@ -335,10 +358,12 @@ function createAppServer() {
   });
 
   app.post('/api/admin/public-room/clear', requireAdmin, (_req, res) => {
-    publicRoomHistory = [];
-    io.to(PUBLIC_ROOM_ID).emit('public_room_cleared', {
-      text: '🧹 قامت الإدارة بمسح سجل رسائل الغرفة الجماعية.'
-    });
+    diwaniyaHistories.clear();
+    for (const roomKey of new Set(Array.from(publicRoomMembers.values()).map((m) => m.roomKey))) {
+      io.to(getDiwaniyaChannel(roomKey)).emit('public_room_cleared', {
+        text: '🧹 قامت الإدارة بمسح سجل رسائل الديوانيات.'
+      });
+    }
     res.json({ ok: true });
   });
 
@@ -408,17 +433,21 @@ function createAppServer() {
       online: io.engine.clientsCount,
       waiting: matchmaker.getQueueLength(),
       activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
-      publicRoomCount: publicRoomMembers.size
+      publicRoomCount: publicRoomMembers.size,
+      diwaniyaCounts: getDiwaniyaCounts()
     });
   }
 
   function leavePublicRoom(socket) {
     const member = publicRoomMembers.get(socket.id);
     if (!member) return;
-    socket.leave(PUBLIC_ROOM_ID);
+    socket.leave(member.roomChannel);
     publicRoomMembers.delete(socket.id);
     publicSessionToSocket.delete(member.sessionId);
-    io.to(PUBLIC_ROOM_ID).emit('public_room_stats', { count: publicRoomMembers.size });
+    io.to(member.roomChannel).emit('public_room_stats', {
+      roomKey: member.roomKey,
+      count: getDiwaniyaCount(member.roomKey)
+    });
     broadcastStats();
   }
 
@@ -934,7 +963,7 @@ function createAppServer() {
     });
 
     // =========================================================================
-    // الغرفة الجماعية العامة (الديوانية العربية — مؤقتة في الذاكرة وبنفس منظومة الحماية)
+    // الديوانيات الجماعية حسب كل دولة (مؤقتة في الذاكرة وبنفس منظومة الحماية)
     // =========================================================================
     socket.on('join_public_room', (payload = {}, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
@@ -942,7 +971,7 @@ function createAppServer() {
         return done({ ok: false, error: `🚧 ${analytics.settings.maintenanceMessage}` });
       }
       if (analytics.settings.publicRoomEnabled === false) {
-        return done({ ok: false, error: 'الغرفة الجماعية مغلقة مؤقتاً من قِبل الإدارة.' });
+        return done({ ok: false, error: 'الديوانيات مغلقة مؤقتاً من قِبل الإدارة.' });
       }
       if (!socket.data.verifiedHuman) {
         return done({ ok: false, error: 'يرجى إكمال التحقق الأمني أولاً.' });
@@ -953,22 +982,32 @@ function createAppServer() {
       }
 
       disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
 
-      const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      const userCountry = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      // دولة الديوانية المطلوبة (يمكن أن تكون ديوانية دولته أو أي دولة عربية أخرى أو العامة ALL)
+      const roomCountry = config.sanitizeCountry(payload.roomCountry || userCountry.code);
+      const roomKey = roomCountry.code;
+      const roomChannel = getDiwaniyaChannel(roomKey);
+
       const seed = socket.data.sessionId.replace(/\D/g, '').slice(0, 4) || String(Math.floor(100 + Math.random() * 899));
       const nickname = sanitizeGuestNickname(payload.nickname, seed);
 
       const member = {
+        roomKey,
+        roomChannel,
+        roomCountry,
         sessionId: socket.data.sessionId,
         nickname,
-        country,
+        country: userCountry,
         ipHash: socket.data.ipHash
       };
       publicRoomMembers.set(socket.id, member);
       publicSessionToSocket.set(member.sessionId, { socketId: socket.id, ipHash: socket.data.ipHash });
-      socket.join(PUBLIC_ROOM_ID);
+      socket.join(roomChannel);
 
-      io.to(PUBLIC_ROOM_ID).emit('public_room_stats', { count: publicRoomMembers.size });
+      const roomCount = getDiwaniyaCount(roomKey);
+      io.to(roomChannel).emit('public_room_stats', { roomKey, count: roomCount });
       broadcastStats();
 
       return done({
@@ -976,8 +1015,9 @@ function createAppServer() {
         mySessionId: member.sessionId,
         nickname: member.nickname,
         country: member.country,
-        count: publicRoomMembers.size,
-        history: publicRoomHistory
+        roomCountry,
+        count: roomCount,
+        history: diwaniyaHistories.get(roomKey) || []
       });
     });
 
@@ -989,10 +1029,10 @@ function createAppServer() {
       const done = typeof ack === 'function' ? ack : () => {};
       const member = publicRoomMembers.get(socket.id);
       if (!member) {
-        return done({ ok: false, error: 'أنت لست داخل الغرفة الجماعية.' });
+        return done({ ok: false, error: 'أنت لست داخل أي ديوانية.' });
       }
       if (analytics.settings.publicRoomEnabled === false) {
-        return done({ ok: false, error: 'الغرفة الجماعية مغلقة مؤقتاً.' });
+        return done({ ok: false, error: 'الديوانيات مغلقة مؤقتاً.' });
       }
 
       const rate = rateLimiter.checkMessageRate(socket.id);
@@ -1012,7 +1052,7 @@ function createAppServer() {
           analytics.recordIncident(check.violationType, {
             ipHash: socket.data.ipHash,
             country: member.country.code,
-            note: `الغرفة الجماعية: ${check.violationType === 'link_blocked' ? 'حجب رابط' : 'حجب كلمة مسيئة'}`
+            note: `ديوانية ${member.roomCountry.name}: ${check.violationType === 'link_blocked' ? 'حجب رابط' : 'حجب كلمة مسيئة'}`
           });
         }
         return done({ ok: false, error: check.blockedReason });
@@ -1022,7 +1062,7 @@ function createAppServer() {
         analytics.recordIncident('pii_redacted', {
           ipHash: socket.data.ipHash,
           country: member.country.code,
-          note: 'الغرفة الجماعية: إخفاء بيانات شخصية'
+          note: `ديوانية ${member.roomCountry.name}: إخفاء بيانات شخصية`
         });
       }
 
@@ -1030,6 +1070,7 @@ function createAppServer() {
 
       const msg = {
         id: `pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        roomKey: member.roomKey,
         senderSessionId: member.sessionId,
         nickname: member.nickname,
         country: member.country,
@@ -1037,12 +1078,17 @@ function createAppServer() {
         sentAt: Date.now()
       };
 
-      publicRoomHistory.push(msg);
-      if (publicRoomHistory.length > MAX_PUBLIC_HISTORY) {
-        publicRoomHistory.shift();
+      let history = diwaniyaHistories.get(member.roomKey);
+      if (!history) {
+        history = [];
+        diwaniyaHistories.set(member.roomKey, history);
+      }
+      history.push(msg);
+      if (history.length > MAX_PUBLIC_HISTORY) {
+        history.shift();
       }
 
-      io.to(PUBLIC_ROOM_ID).emit('public_receive_message', msg);
+      io.to(member.roomChannel).emit('public_receive_message', msg);
 
       return done({
         ok: true,

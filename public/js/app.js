@@ -37,13 +37,14 @@
   let socket = null;
 
   const state = {
-    selectedMode: 'general',
-    tags: [],
     isConnectedToPartner: false,
     inChatView: false,
     inPublicRoom: false,
+    currentDiwaniyaCode: 'ALL',
     myPublicSessionId: null,
     publicRoomEnabled: true,
+    countries: [],
+    diwaniyaCounts: {},
     turnstileSiteKey: null,
     turnstileToken: null,
     turnstileVerified: true,
@@ -60,34 +61,35 @@
     return dt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
   }
 
+  function diwaniyaLabel(country) {
+    if (!country || country.code === 'ALL') return 'الديوانية العربية العامة';
+    return `ديوانية ${country.name}`;
+  }
+
   const dom = {
     brandHomeBtn: document.getElementById('brandHomeBtn'),
     onlineCount: document.getElementById('onlineCount'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIcon: document.getElementById('soundIcon'),
-    securityModalBtn: document.getElementById('securityModalBtn'),
-    securityModal: document.getElementById('securityModal'),
-    closeSecurityModalBtn: document.getElementById('closeSecurityModalBtn'),
 
     landingView: document.getElementById('landingView'),
     chatView: document.getElementById('chatView'),
-    modeGrid: document.getElementById('modeGrid'),
     countrySelect: document.getElementById('countrySelect'),
     matchScopeSelect: document.getElementById('matchScopeSelect'),
-    tagInput: document.getElementById('tagInput'),
-    addTagBtn: document.getElementById('addTagBtn'),
-    selectedTags: document.getElementById('selectedTags'),
-    tagsCounter: document.getElementById('tagsCounter'),
-    strictPrivacyToggle: document.getElementById('strictPrivacyToggle'),
     turnstileContainer: document.getElementById('turnstileContainer'),
     startChatBtn: document.getElementById('startChatBtn'),
-    publicRoomEntryBox: document.getElementById('publicRoomEntryBox'),
+
     landingPublicCount: document.getElementById('landingPublicCount'),
+    diwaniyaCountrySelect: document.getElementById('diwaniyaCountrySelect'),
+    diwaniyaQuickRow: document.getElementById('diwaniyaQuickRow'),
     publicNicknameInput: document.getElementById('publicNicknameInput'),
     joinPublicRoomBtn: document.getElementById('joinPublicRoomBtn'),
 
     publicRoomView: document.getElementById('publicRoomView'),
+    publicRoomFlag: document.getElementById('publicRoomFlag'),
+    publicRoomTitle: document.getElementById('publicRoomTitle'),
     publicRoomCount: document.getElementById('publicRoomCount'),
+    diwaniyaSwitchSelect: document.getElementById('diwaniyaSwitchSelect'),
     publicMessagesContainer: document.getElementById('publicMessagesContainer'),
     publicChatForm: document.getElementById('publicChatForm'),
     publicMessageInput: document.getElementById('publicMessageInput'),
@@ -97,8 +99,6 @@
     partnerAvatar: document.getElementById('partnerAvatar'),
     partnerTitle: document.getElementById('partnerTitle'),
     partnerSub: document.getElementById('partnerSub'),
-    modeBadge: document.getElementById('modeBadge'),
-    shieldBadge: document.getElementById('shieldBadge'),
     panicExitBtn: document.getElementById('panicExitBtn'),
     reportBtn: document.getElementById('reportBtn'),
     skipBtn: document.getElementById('skipBtn'),
@@ -200,10 +200,32 @@
     if (dom.publicMessagesContainer) dom.publicMessagesContainer.replaceChildren();
     setChatActive(false);
     dom.chatView.classList.add('hidden');
-    if (dom.publicRoomView) dom.publicRoomView.classList.add('hidden');
+    dom.publicRoomView.classList.add('hidden');
     dom.landingView.classList.remove('hidden');
     state.inChatView = false;
     state.inPublicRoom = false;
+  }
+
+  function populateDiwaniyaSelects() {
+    if (!state.countries.length) return;
+    const prevLanding = dom.diwaniyaCountrySelect.value || state.currentDiwaniyaCode || 'ALL';
+    const prevSwitch = dom.diwaniyaSwitchSelect.value || state.currentDiwaniyaCode || 'ALL';
+
+    const fill = (selectEl, keepVal) => {
+      selectEl.replaceChildren();
+      state.countries.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.code;
+        const cnt = state.diwaniyaCounts[c.code] || 0;
+        const countTag = cnt > 0 ? ` (${cnt})` : '';
+        opt.textContent = `${c.flag} ${diwaniyaLabel(c)}${countTag}`;
+        selectEl.appendChild(opt);
+      });
+      selectEl.value = state.countries.some((c) => c.code === keepVal) ? keepVal : 'ALL';
+    };
+
+    fill(dom.diwaniyaCountrySelect, prevLanding);
+    fill(dom.diwaniyaSwitchSelect, prevSwitch);
   }
 
   function addPublicSystemMessage(text, variant = '') {
@@ -257,51 +279,61 @@
     dom.publicMessagesContainer.scrollTop = dom.publicMessagesContainer.scrollHeight;
   }
 
-  // --- إدارة الاهتمامات ---
-  function renderTags() {
-    dom.selectedTags.replaceChildren();
-    dom.tagsCounter.textContent = `${state.tags.length} / 3`;
-
-    state.tags.forEach((tag) => {
-      const chip = document.createElement('span');
-      chip.className = 'selected-chip';
-
-      const label = document.createElement('span');
-      label.textContent = `#${tag}`;
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'chip-remove';
-      removeBtn.textContent = '✕';
-      removeBtn.setAttribute('aria-label', `إزالة ${tag}`);
-      removeBtn.addEventListener('click', () => {
-        state.tags = state.tags.filter((t) => t !== tag);
-        renderTags();
-      });
-
-      chip.appendChild(label);
-      chip.appendChild(removeBtn);
-      dom.selectedTags.appendChild(chip);
-    });
-  }
-
-  function addTag(raw) {
-    const clean = String(raw || '')
-      .trim()
-      .replace(/^#+/, '')
-      .replace(/\s+/g, ' ')
-      .slice(0, 22);
-    if (clean.length < 2) return;
-    if (state.tags.length >= 3) {
-      showToast('الحد الأقصى 3 اهتمامات في نفس الوقت.');
+  function enterCountryDiwaniya(roomCountryCode) {
+    if (!socket) {
+      showToast('جاري تجهيز الاتصال الآمن، حاول بعد لحظة...');
       return;
     }
-    if (state.tags.some((t) => t.toLowerCase() === clean.toLowerCase())) {
+    if (state.maintenanceMode) {
+      showToast(`🚧 ${state.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.'}`);
       return;
     }
-    state.tags.push(clean);
-    renderTags();
-    dom.tagInput.value = '';
+    if (!state.publicRoomEnabled) {
+      showToast('الديوانيات مغلقة مؤقتاً من قِبل الإدارة.');
+      return;
+    }
+    if (state.turnstileSiteKey && !state.turnstileVerified) {
+      showToast('يرجى إكمال التحقق الأمني أولاً.');
+      return;
+    }
+
+    const targetCode = roomCountryCode || dom.diwaniyaCountrySelect.value || 'ALL';
+    socket.emit(
+      'join_public_room',
+      {
+        country: dom.countrySelect.value,
+        roomCountry: targetCode,
+        nickname: dom.publicNicknameInput ? dom.publicNicknameInput.value : ''
+      },
+      (res) => {
+        if (!res || !res.ok) {
+          showToast((res && res.error) || 'تعذر دخول الديوانية.');
+          return;
+        }
+        state.myPublicSessionId = res.mySessionId;
+        state.inPublicRoom = true;
+        state.inChatView = false;
+        state.currentDiwaniyaCode = (res.roomCountry && res.roomCountry.code) || targetCode;
+
+        dom.landingView.classList.add('hidden');
+        dom.chatView.classList.add('hidden');
+        dom.publicRoomView.classList.remove('hidden');
+        dom.publicMessagesContainer.replaceChildren();
+
+        dom.publicRoomFlag.textContent = (res.roomCountry && res.roomCountry.flag) || '🌍';
+        dom.publicRoomTitle.textContent = diwaniyaLabel(res.roomCountry);
+        dom.publicRoomCount.textContent = String(res.count || 1);
+        dom.diwaniyaSwitchSelect.value = state.currentDiwaniyaCode;
+
+        addPublicSystemMessage(
+          `${(res.roomCountry && res.roomCountry.flag) || '🌐'} أهلاً بك (${res.nickname}) في ${diwaniyaLabel(res.roomCountry)}! التزم بالاحترام.`,
+          'success'
+        );
+        (res.history || []).forEach((m) => appendPublicMessage(m));
+        dom.publicMessageInput.focus();
+        if (window.ChatAudio) window.ChatAudio.playMatch();
+      }
+    );
   }
 
   function initTurnstile(siteKey) {
@@ -334,7 +366,6 @@
     document.head.appendChild(script);
   }
 
-  // --- ربط أحداث Socket.io بعد الحصول على الرمز الموقّع من الخادم ---
   function connectSocketWithToken(clientToken) {
     socket = io(socketUrl, {
       transports: ['websocket', 'polling'],
@@ -346,7 +377,7 @@
       showToast(err && err.message ? err.message : 'تعذر الاتصال بالخادم حالياً.');
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
@@ -355,8 +386,11 @@
       if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
       if (typeof publicRoomCount === 'number') {
         state.liveStats.publicRoomCount = publicRoomCount;
-        if (dom.landingPublicCount) dom.landingPublicCount.textContent = String(publicRoomCount);
-        if (dom.publicRoomCount) dom.publicRoomCount.textContent = String(publicRoomCount);
+        dom.landingPublicCount.textContent = String(publicRoomCount);
+      }
+      if (diwaniyaCounts && typeof diwaniyaCounts === 'object') {
+        state.diwaniyaCounts = diwaniyaCounts;
+        populateDiwaniyaSelects();
       }
 
       if (state.inChatView && !state.isConnectedToPartner && dom.partnerAvatar.textContent === '🔍') {
@@ -372,14 +406,11 @@
           showToast(`🚧 ${state.maintenanceMessage}`, 5000);
         }
       }
-      if (typeof policy.piiShieldDefaultEnabled === 'boolean') {
-        dom.strictPrivacyToggle.checked = policy.piiShieldDefaultEnabled;
-      }
       if (typeof policy.publicRoomEnabled === 'boolean') {
         state.publicRoomEnabled = policy.publicRoomEnabled;
         if (!policy.publicRoomEnabled && state.inPublicRoom) {
           panicExitToHome();
-          showToast('تم إغلاق الغرفة الجماعية مؤقتاً من قِبل الإدارة.');
+          showToast('تم إغلاق الديوانيات مؤقتاً من قِبل الإدارة.');
         }
       }
     });
@@ -394,14 +425,15 @@
       }
     });
 
-    socket.on('public_room_stats', ({ count }) => {
-      if (typeof count === 'number' && dom.publicRoomCount) {
+    socket.on('public_room_stats', ({ roomKey, count }) => {
+      if (state.inPublicRoom && (!roomKey || roomKey === state.currentDiwaniyaCode)) {
         dom.publicRoomCount.textContent = String(count);
       }
     });
 
     socket.on('public_receive_message', (msg) => {
       if (!state.inPublicRoom) return;
+      if (msg.roomKey && msg.roomKey !== state.currentDiwaniyaCode) return;
       appendPublicMessage(msg);
       if (msg.senderSessionId !== state.myPublicSessionId && window.ChatAudio) {
         window.ChatAudio.playMessage();
@@ -411,24 +443,18 @@
     socket.on('public_room_cleared', ({ text }) => {
       if (!state.inPublicRoom) return;
       dom.publicMessagesContainer.replaceChildren();
-      addPublicSystemMessage(text || '🧹 تم مسح سجل رسائل الغرفة الجماعية.', 'warn');
+      addPublicSystemMessage(text || '🧹 تم مسح سجل رسائل الديوانية.', 'warn');
     });
 
-    socket.on('waiting', (info = {}) => {
+    socket.on('waiting', () => {
       clearTimeout(state.waitingHintTimer);
       clearMessagesFromDOM();
       setChatActive(false);
       dom.partnerAvatar.textContent = '🔍';
       dom.partnerTitle.textContent = 'جاري البحث عن غريب...';
-      dom.partnerSub.textContent = 'نبحث لك عن أفضل تطابق مناسب لفلاترك الآن';
-      dom.modeBadge.classList.add('hidden');
-      dom.shieldBadge.classList.add('hidden');
+      dom.partnerSub.textContent = `في محادثات نشطة الآن: ${state.liveStats.activeRooms * 2} • بانتظار شريك: ${state.liveStats.waiting}`;
+      addSystemMessage('⏳ جاري البحث عن شريك دردشة...');
 
-      const extra =
-        info.tags && info.tags.length > 0 ? ` وفق الاهتمامات: #${info.tags.join(' #')}` : '';
-      addSystemMessage(`⏳ جاري البحث عن شريك دردشة${extra}...`);
-
-      // بطاقة دعوة ذكية تظهر إن طال الانتظار أكثر من 8 ثوانٍ
       state.waitingHintTimer = setTimeout(() => {
         if (state.isConnectedToPartner || !state.inChatView) return;
         const card = document.createElement('div');
@@ -459,7 +485,7 @@
       }, 8000);
     });
 
-    socket.on('matched', ({ partnerCountry, commonTags, mode, strictPrivacy, wasRelaxed }) => {
+    socket.on('matched', ({ partnerCountry, wasRelaxed }) => {
       clearTimeout(state.waitingHintTimer);
       clearTimeout(state.autoNextTimer);
       clearMessagesFromDOM();
@@ -468,29 +494,12 @@
       dom.partnerAvatar.textContent = (partnerCountry && partnerCountry.flag) || '🌍';
       const countryName = (partnerCountry && partnerCountry.name) || 'الوطن العربي';
       dom.partnerTitle.textContent = `غريب من ${countryName}`;
-
-      if (commonTags && commonTags.length > 0) {
-        dom.partnerSub.textContent = `✨ اهتمام مشترك: ${commonTags.map((t) => `#${t}`).join(' ')}`;
-      } else {
-        dom.partnerSub.textContent = 'متصل الآن • المحادثة لحظية وبلا تخزين';
-      }
-
-      if (mode && mode.label) {
-        dom.modeBadge.textContent = `${mode.icon} ${mode.label}`;
-        dom.modeBadge.classList.remove('hidden');
-      }
-
-      if (strictPrivacy) {
-        dom.shieldBadge.classList.remove('hidden');
-      } else {
-        dom.shieldBadge.classList.add('hidden');
-      }
+      dom.partnerSub.textContent = 'متصل الآن • المحادثة لحظية وبلا تخزين';
 
       addSystemMessage(`🎉 تم ربطك مع شخص من (${countryName}). ابدأ بالتحية أو جرّب إحدى الألعاب بالأعلى!`, 'success');
       if (wasRelaxed) {
         addSystemMessage('🌐 تم توسيع نطاق البحث تلقائياً لربطك بشكل أسرع.');
       }
-
       if (window.ChatAudio) window.ChatAudio.playMatch();
     });
 
@@ -533,6 +542,8 @@
       if (!text) return;
       if (state.inChatView) {
         addSystemMessage(text, level === 'error' ? 'error' : level === 'warn' ? 'warn' : '');
+      } else if (state.inPublicRoom) {
+        addPublicSystemMessage(text, level === 'error' ? 'error' : level === 'warn' ? 'warn' : '');
       } else {
         showToast(text);
       }
@@ -542,7 +553,6 @@
     socket.on('game_update', (payload) => gamesUI.handleUpdate(payload));
   }
 
-  // --- تحميل الإعدادات من الخادم والبدء الآمن ---
   async function loadConfigAndConnect() {
     try {
       const base = socketUrl || '';
@@ -551,6 +561,7 @@
       const cfg = await res.json();
 
       if (Array.isArray(cfg.countries)) {
+        state.countries = cfg.countries;
         dom.countrySelect.replaceChildren();
         cfg.countries.forEach((c) => {
           const opt = document.createElement('option');
@@ -558,22 +569,23 @@
           opt.textContent = `${c.flag} ${c.name}`;
           dom.countrySelect.appendChild(opt);
         });
-        if (cfg.detectedCountry && cfg.detectedCountry.code) {
-          dom.countrySelect.value = cfg.detectedCountry.code;
-        }
+        const detectedCode = (cfg.detectedCountry && cfg.detectedCountry.code) || 'ALL';
+        dom.countrySelect.value = detectedCode;
+        state.currentDiwaniyaCode = detectedCode;
+        state.diwaniyaCounts = cfg.diwaniyaCounts || {};
+        populateDiwaniyaSelects();
+        dom.diwaniyaCountrySelect.value = detectedCode;
       }
 
       if (cfg.maxMessageLength) {
         dom.messageInput.maxLength = cfg.maxMessageLength;
+        dom.publicMessageInput.maxLength = cfg.maxMessageLength;
       }
 
-      if (typeof cfg.piiShieldDefaultEnabled === 'boolean') {
-        dom.strictPrivacyToggle.checked = cfg.piiShieldDefaultEnabled;
-      }
       if (typeof cfg.publicRoomEnabled === 'boolean') {
         state.publicRoomEnabled = cfg.publicRoomEnabled;
       }
-      if (typeof cfg.publicRoomCount === 'number' && dom.landingPublicCount) {
+      if (typeof cfg.publicRoomCount === 'number') {
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
       }
 
@@ -616,37 +628,12 @@
     if (e.key === 'Enter' || e.key === ' ') panicExitToHome();
   });
 
-  if (dom.securityModalBtn && dom.securityModal && dom.closeSecurityModalBtn) {
-    dom.securityModalBtn.addEventListener('click', () => {
-      dom.securityModal.classList.remove('hidden');
-    });
-    dom.closeSecurityModalBtn.addEventListener('click', () => {
-      dom.securityModal.classList.add('hidden');
-    });
-    dom.securityModal.addEventListener('click', (e) => {
-      if (e.target === dom.securityModal) dom.securityModal.classList.add('hidden');
-    });
-  }
-
-  dom.modeGrid.querySelectorAll('.mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      dom.modeGrid.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      state.selectedMode = btn.dataset.mode || 'general';
-    });
+  // مزامنة اقتراح الديوانية عند تغيير الدولة في الصفحة الرئيسية
+  dom.countrySelect.addEventListener('change', () => {
+    dom.diwaniyaCountrySelect.value = dom.countrySelect.value;
   });
 
-  dom.addTagBtn.addEventListener('click', () => addTag(dom.tagInput.value));
-  dom.tagInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addTag(dom.tagInput.value);
-    }
-  });
-  document.querySelectorAll('.quick-chip').forEach((chip) => {
-    chip.addEventListener('click', () => addTag(chip.dataset.tag));
-  });
-
+  // بدء الدردشة الثنائية العشوائية
   dom.startChatBtn.addEventListener('click', () => {
     if (!socket) {
       showToast('جاري تجهيز الاتصال الآمن، حاول بعد لحظة...');
@@ -656,11 +643,8 @@
       showToast(`🚧 ${state.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.'}`);
       return;
     }
-    if (dom.tagInput.value.trim()) {
-      addTag(dom.tagInput.value);
-    }
     if (state.turnstileSiteKey && !state.turnstileVerified) {
-      showToast('يرجى إكمال التحقق الأمني (Cloudflare Turnstile) أولاً.');
+      showToast('يرجى إكمال التحقق الأمني أولاً.');
       return;
     }
 
@@ -670,97 +654,60 @@
 
     clearMessagesFromDOM();
     dom.landingView.classList.add('hidden');
+    dom.publicRoomView.classList.add('hidden');
     dom.chatView.classList.remove('hidden');
     state.inChatView = true;
+    state.inPublicRoom = false;
     setChatActive(false);
 
     socket.emit('start_search', {
       country: dom.countrySelect.value,
       matchScope,
       lockCountry,
-      mode: state.selectedMode,
-      tags: state.tags,
-      strictPrivacy: dom.strictPrivacyToggle.checked
+      mode: 'general',
+      tags: []
     });
   });
 
-  // دخول الغرفة الجماعية العامة
-  if (dom.joinPublicRoomBtn) {
-    dom.joinPublicRoomBtn.addEventListener('click', () => {
-      if (!socket) {
-        showToast('جاري تجهيز الاتصال الآمن، حاول بعد لحظة...');
-        return;
-      }
-      if (state.maintenanceMode) {
-        showToast(`🚧 ${state.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.'}`);
-        return;
-      }
-      if (!state.publicRoomEnabled) {
-        showToast('الغرفة الجماعية مغلقة مؤقتاً من قِبل الإدارة.');
-        return;
-      }
-      if (state.turnstileSiteKey && !state.turnstileVerified) {
-        showToast('يرجى إكمال التحقق الأمني أولاً.');
-        return;
-      }
+  // دخول ديوانية الدولة المختارة أو عبر الأزرار السريعة
+  dom.joinPublicRoomBtn.addEventListener('click', () => {
+    enterCountryDiwaniya(dom.diwaniyaCountrySelect.value);
+  });
 
-      socket.emit(
-        'join_public_room',
-        {
-          country: dom.countrySelect.value,
-          nickname: dom.publicNicknameInput ? dom.publicNicknameInput.value : ''
-        },
-        (res) => {
-          if (!res || !res.ok) {
-            showToast((res && res.error) || 'تعذر دخول الغرفة الجماعية.');
-            return;
-          }
-          state.myPublicSessionId = res.mySessionId;
-          state.inPublicRoom = true;
-          state.inChatView = false;
-          dom.landingView.classList.add('hidden');
-          dom.chatView.classList.add('hidden');
-          dom.publicRoomView.classList.remove('hidden');
-          dom.publicMessagesContainer.replaceChildren();
-          if (dom.publicRoomCount) dom.publicRoomCount.textContent = String(res.count || 1);
-
-          addPublicSystemMessage(`🌐 أهلاً بك (${res.nickname}) في الديوانية العربية العامة! التزم بالاحترام.`, 'success');
-          (res.history || []).forEach((m) => appendPublicMessage(m));
-          dom.publicMessageInput.focus();
-          if (window.ChatAudio) window.ChatAudio.playMatch();
-        }
-      );
+  dom.diwaniyaQuickRow.querySelectorAll('[data-diwaniya]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = btn.dataset.diwaniya || 'ALL';
+      dom.diwaniyaCountrySelect.value = code;
+      enterCountryDiwaniya(code);
     });
-  }
+  });
 
-  if (dom.leavePublicRoomBtn) {
-    dom.leavePublicRoomBtn.addEventListener('click', panicExitToHome);
-  }
+  dom.diwaniyaSwitchSelect.addEventListener('change', () => {
+    enterCountryDiwaniya(dom.diwaniyaSwitchSelect.value);
+  });
 
-  if (dom.switchToRandomBtn) {
-    dom.switchToRandomBtn.addEventListener('click', () => {
-      if (socket) socket.emit('leave_public_room');
-      state.inPublicRoom = false;
-      dom.publicRoomView.classList.add('hidden');
-      dom.startChatBtn.click();
+  dom.leavePublicRoomBtn.addEventListener('click', panicExitToHome);
+
+  dom.switchToRandomBtn.addEventListener('click', () => {
+    if (socket) socket.emit('leave_public_room');
+    state.inPublicRoom = false;
+    dom.publicRoomView.classList.add('hidden');
+    dom.startChatBtn.click();
+  });
+
+  dom.publicChatForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = dom.publicMessageInput.value.trim();
+    if (!raw || !state.inPublicRoom || !socket) return;
+    dom.publicMessageInput.value = '';
+    socket.emit('public_send_message', raw, (ack) => {
+      if (ack && !ack.ok) {
+        addPublicSystemMessage(ack.error || 'تعذر إرسال الرسالة.', 'warn');
+      } else if (ack && ack.warning) {
+        addPublicSystemMessage(ack.warning, 'warn');
+      }
     });
-  }
-
-  if (dom.publicChatForm) {
-    dom.publicChatForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const raw = dom.publicMessageInput.value.trim();
-      if (!raw || !state.inPublicRoom || !socket) return;
-      dom.publicMessageInput.value = '';
-      socket.emit('public_send_message', raw, (ack) => {
-        if (ack && !ack.ok) {
-          addPublicSystemMessage(ack.error || 'تعذر إرسال الرسالة.', 'warn');
-        } else if (ack && ack.warning) {
-          addPublicSystemMessage(ack.warning, 'warn');
-        }
-      });
-    });
-  }
+  });
 
   dom.panicExitBtn.addEventListener('click', panicExitToHome);
 
@@ -791,10 +738,6 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (dom.securityModal && !dom.securityModal.classList.contains('hidden')) {
-      dom.securityModal.classList.add('hidden');
-      return;
-    }
     if (!dom.reportModal.classList.contains('hidden')) {
       closeReportModal();
       return;
