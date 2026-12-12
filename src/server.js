@@ -40,6 +40,7 @@ const {
 } = require('./security/adminAuth');
 const { createHttpRateLimiter, prototypePollutionGuard } = require('./security/httpRateLimiter');
 const { verifyTotp, generateBase32Secret } = require('./security/totp');
+const { validateMediaDataUrl } = require('./security/mediaValidator');
 const { RateLimiter } = require('./security/rateLimiter');
 const { inspectAndSanitizeMessage } = require('./security/contentFilter');
 const { Matchmaker } = require('./matchmaking/matcher');
@@ -109,7 +110,8 @@ function createAppServer() {
           scriptSrc: ["'self'", 'https://challenges.cloudflare.com'],
           styleSrc: ["'self'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-          imgSrc: ["'self'", 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          mediaSrc: ["'self'", 'data:', 'blob:'],
           connectSrc: connectSources,
           frameSrc: ['https://challenges.cloudflare.com'],
           objectSrc: ["'none'"],
@@ -131,7 +133,7 @@ function createAppServer() {
   app.use(prototypePollutionGuard);
 
   app.use((req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
     next();
   });
 
@@ -189,6 +191,7 @@ function createAppServer() {
       maintenanceMessage: analytics.settings.maintenanceMessage,
       piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
       publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
+      mediaSharingEnabled: analytics.settings.mediaSharingEnabled !== false,
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts()
     });
@@ -295,7 +298,7 @@ function createAppServer() {
   const server = http.createServer(app);
 
   const io = new Server(server, {
-    maxHttpBufferSize: 16 * 1024,
+    maxHttpBufferSize: 1.2 * 1024 * 1024, // 1.2 MB لدعم الصور المضغوطة والرسائل الصوتية القصيرة بأمان
     pingTimeout: 20000,
     pingInterval: 25000,
     cors: {
@@ -352,7 +355,8 @@ function createAppServer() {
       maintenanceMode: updated.maintenanceMode,
       maintenanceMessage: updated.maintenanceMessage,
       piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled,
-      publicRoomEnabled: updated.publicRoomEnabled !== false
+      publicRoomEnabled: updated.publicRoomEnabled !== false,
+      mediaSharingEnabled: updated.mediaSharingEnabled !== false
     });
     res.json({ ok: true, settings: updated });
   });
@@ -775,6 +779,48 @@ function createAppServer() {
       });
     });
 
+    // إرسال صورة مضغوطة أو رسالة صوتية مؤقتة في الدردشة الثنائية (بلا تخزين)
+    socket.on('send_media', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.mediaSharingEnabled === false) {
+        return done({ ok: false, error: 'مشاركة الصور والصوتيات معطّلة مؤقتاً من قِبل الإدارة.' });
+      }
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) {
+        return done({ ok: false, error: 'لست متصلاً بشخص حالياً.' });
+      }
+
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) {
+        return done({ ok: false, error: rate.reason });
+      }
+
+      const check = validateMediaDataUrl(payload.kind, payload.dataUrl);
+      if (!check.valid) {
+        return done({ ok: false, error: check.reason });
+      }
+
+      const durationSec = Math.min(35, Math.max(0, Math.round(Number(payload.durationSec) || 0)));
+      const sentAt = Date.now();
+      analytics.recordMessage();
+      touchRoomActivity(roomInfo.roomId);
+
+      socket.to(roomInfo.roomId).emit('receive_media', {
+        kind: check.kind,
+        dataUrl: check.dataUrl,
+        durationSec,
+        sentAt
+      });
+
+      return done({
+        ok: true,
+        kind: check.kind,
+        dataUrl: check.dataUrl,
+        durationSec,
+        sentAt
+      });
+    });
+
     socket.on('typing', (isTyping) => {
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (roomInfo) {
@@ -1094,6 +1140,58 @@ function createAppServer() {
         ok: true,
         warning: check.warnings && check.warnings.length > 0 ? `🛡️ ${check.warnings.join(' ')}` : null
       });
+    });
+
+    // إرسال صورة أو ملف صوتي داخل ديوانية الدولة (مؤقت في الذاكرة فقط)
+    socket.on('public_send_media', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.mediaSharingEnabled === false) {
+        return done({ ok: false, error: 'مشاركة الصور والصوتيات معطّلة مؤقتاً من قِبل الإدارة.' });
+      }
+      const member = publicRoomMembers.get(socket.id);
+      if (!member) {
+        return done({ ok: false, error: 'أنت لست داخل أي ديوانية.' });
+      }
+      if (analytics.settings.publicRoomEnabled === false) {
+        return done({ ok: false, error: 'الديوانيات مغلقة مؤقتاً.' });
+      }
+
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) {
+        return done({ ok: false, error: rate.reason });
+      }
+
+      const check = validateMediaDataUrl(payload.kind, payload.dataUrl);
+      if (!check.valid) {
+        return done({ ok: false, error: check.reason });
+      }
+
+      analytics.recordMessage();
+      const durationSec = Math.min(35, Math.max(0, Math.round(Number(payload.durationSec) || 0)));
+      const msg = {
+        id: `pmed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        roomKey: member.roomKey,
+        senderSessionId: member.sessionId,
+        nickname: member.nickname,
+        country: member.country,
+        kind: check.kind,
+        dataUrl: check.dataUrl,
+        durationSec,
+        sentAt: Date.now()
+      };
+
+      let history = diwaniyaHistories.get(member.roomKey);
+      if (!history) {
+        history = [];
+        diwaniyaHistories.set(member.roomKey, history);
+      }
+      history.push(msg);
+      if (history.length > MAX_PUBLIC_HISTORY) {
+        history.shift();
+      }
+
+      io.to(member.roomChannel).emit('public_receive_message', msg);
+      return done({ ok: true });
     });
 
     socket.on('public_report_user', (targetSessionId, ack) => {

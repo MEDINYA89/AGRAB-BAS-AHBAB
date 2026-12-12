@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/admin.css?v=3.0" />
+  <link rel="stylesheet" href="/css/admin.css?v=3.3" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -246,6 +246,17 @@
               </label>
             </div>
 
+            <div class="toggle-row">
+              <div>
+                <strong>📷 السماح بالصور والملفات الصوتية</strong>
+                <span>تفعيل أو إيقاف إرسال الصور المضغوطة والرسائل الصوتية في الدردشة والديوانيات</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleMediaSharing" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
             <div class="toggle-row danger-row">
               <div>
                 <strong>🚧 وضع الصيانة (Maintenance Mode)</strong>
@@ -373,6 +384,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=3.0"></script>
+  <script src="/js/admin.js?v=3.3"></script>
 </body>
 </html>

@@ -43,6 +43,7 @@
     currentDiwaniyaCode: 'ALL',
     myPublicSessionId: null,
     publicRoomEnabled: true,
+    mediaSharingEnabled: true,
     countries: [],
     diwaniyaCounts: {},
     turnstileSiteKey: null,
@@ -109,6 +110,27 @@
     chatForm: document.getElementById('chatForm'),
     messageInput: document.getElementById('messageInput'),
     sendBtn: document.getElementById('sendBtn'),
+    chatEmojiBtn: document.getElementById('chatEmojiBtn'),
+    chatEmojiPopover: document.getElementById('chatEmojiPopover'),
+    chatImgBtn: document.getElementById('chatImgBtn'),
+    chatImgInput: document.getElementById('chatImgInput'),
+    chatAudioFileBtn: document.getElementById('chatAudioFileBtn'),
+    chatAudioInput: document.getElementById('chatAudioInput'),
+    chatMicBtn: document.getElementById('chatMicBtn'),
+    chatRecBar: document.getElementById('chatRecBar'),
+    chatRecTimer: document.getElementById('chatRecTimer'),
+    chatRecCancelBtn: document.getElementById('chatRecCancelBtn'),
+
+    pubEmojiBtn: document.getElementById('pubEmojiBtn'),
+    pubEmojiPopover: document.getElementById('pubEmojiPopover'),
+    pubImgBtn: document.getElementById('pubImgBtn'),
+    pubImgInput: document.getElementById('pubImgInput'),
+    pubAudioFileBtn: document.getElementById('pubAudioFileBtn'),
+    pubAudioInput: document.getElementById('pubAudioInput'),
+    pubMicBtn: document.getElementById('pubMicBtn'),
+    pubRecBar: document.getElementById('pubRecBar'),
+    pubRecTimer: document.getElementById('pubRecTimer'),
+    pubRecCancelBtn: document.getElementById('pubRecCancelBtn'),
 
     reportModal: document.getElementById('reportModal'),
     confirmReportBtn: document.getElementById('confirmReportBtn'),
@@ -171,11 +193,37 @@
     scrollToBottom();
   }
 
+  function addMediaBubble(kind, dataUrl, sender, time, durationSec) {
+    const row = document.createElement('div');
+    row.className = `msg-row ${sender}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.appendChild(
+      window.MediaTools.createMediaBubbleContent(kind, dataUrl, sender === 'me', durationSec)
+    );
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'msg-time';
+    timeEl.textContent = time;
+
+    row.appendChild(bubble);
+    row.appendChild(timeEl);
+    dom.messagesContainer.appendChild(row);
+    scrollToBottom();
+  }
+
   function setChatActive(active) {
     state.isConnectedToPartner = active;
     dom.messageInput.disabled = !active;
     dom.sendBtn.disabled = !active;
     dom.reportBtn.disabled = !active;
+
+    const mediaEnabled = active && state.mediaSharingEnabled;
+    if (dom.chatEmojiBtn) dom.chatEmojiBtn.disabled = !active;
+    if (dom.chatImgBtn) dom.chatImgBtn.disabled = !mediaEnabled;
+    if (dom.chatAudioFileBtn) dom.chatAudioFileBtn.disabled = !mediaEnabled;
+    if (dom.chatMicBtn) dom.chatMicBtn.disabled = !mediaEnabled;
 
     dom.gamesBar.querySelectorAll('.game-pill').forEach((btn) => {
       btn.disabled = !active;
@@ -185,6 +233,7 @@
       dom.messageInput.focus();
     } else {
       dom.typingIndicator.classList.add('hidden');
+      if (dom.chatEmojiPopover) dom.chatEmojiPopover.classList.add('hidden');
     }
   }
 
@@ -289,7 +338,13 @@
 
     const bubble = document.createElement('div');
     bubble.className = 'msg-bubble';
-    bubble.textContent = msg.text;
+    if (msg.kind === 'image' || msg.kind === 'audio') {
+      bubble.appendChild(
+        window.MediaTools.createMediaBubbleContent(msg.kind, msg.dataUrl, isMe, msg.durationSec)
+      );
+    } else {
+      bubble.textContent = msg.text;
+    }
 
     const timeEl = document.createElement('span');
     timeEl.className = 'msg-time';
@@ -436,6 +491,10 @@
           showToast('تم إغلاق الديوانيات مؤقتاً من قِبل الإدارة.');
         }
       }
+      if (typeof policy.mediaSharingEnabled === 'boolean') {
+        state.mediaSharingEnabled = policy.mediaSharingEnabled;
+        updateMediaButtonsAvailability();
+      }
     });
 
     socket.on('admin_broadcast', ({ text }) => {
@@ -532,6 +591,12 @@
       if (window.ChatAudio) window.ChatAudio.playMessage();
     });
 
+    socket.on('receive_media', ({ kind, dataUrl, durationSec, sentAt }) => {
+      dom.typingIndicator.classList.add('hidden');
+      addMediaBubble(kind, dataUrl, 'partner', formatLocalTime(sentAt), durationSec);
+      if (window.ChatAudio) window.ChatAudio.playMessage();
+    });
+
     socket.on('partner_typing', (isTyping) => {
       if (isTyping && state.isConnectedToPartner) {
         dom.typingIndicator.classList.remove('hidden');
@@ -606,6 +671,10 @@
 
       if (typeof cfg.publicRoomEnabled === 'boolean') {
         state.publicRoomEnabled = cfg.publicRoomEnabled;
+      }
+      if (typeof cfg.mediaSharingEnabled === 'boolean') {
+        state.mediaSharingEnabled = cfg.mediaSharingEnabled;
+        updateMediaButtonsAvailability();
       }
       if (typeof cfg.publicRoomCount === 'number') {
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
@@ -797,6 +866,176 @@
     state.typingTimer = setTimeout(() => {
       if (socket) socket.emit('typing', false);
     }, 1100);
+  });
+
+  // --- أدوات الإيموجي والصور والصوتيات (للدردشة الثنائية وللديوانية) ---
+  function updateMediaButtonsAvailability() {
+    const pubAllow = state.mediaSharingEnabled;
+    if (dom.pubImgBtn) dom.pubImgBtn.disabled = !pubAllow;
+    if (dom.pubAudioFileBtn) dom.pubAudioFileBtn.disabled = !pubAllow;
+    if (dom.pubMicBtn) dom.pubMicBtn.disabled = !pubAllow;
+
+    const chatAllow = state.isConnectedToPartner && state.mediaSharingEnabled;
+    if (dom.chatImgBtn) dom.chatImgBtn.disabled = !chatAllow;
+    if (dom.chatAudioFileBtn) dom.chatAudioFileBtn.disabled = !chatAllow;
+    if (dom.chatMicBtn) dom.chatMicBtn.disabled = !chatAllow;
+  }
+
+  function formatRecTime(sec) {
+    const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+    const ss = String(sec % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function wireMediaToolbar({
+    emojiBtn,
+    emojiPopover,
+    imgBtn,
+    imgInput,
+    audioBtn,
+    audioInput,
+    micBtn,
+    recBar,
+    recTimer,
+    recCancelBtn,
+    textInput,
+    canSend,
+    sendMedia
+  }) {
+    if (!window.MediaTools) return;
+
+    window.MediaTools.createEmojiPicker(emojiPopover, (emoji) => {
+      window.MediaTools.insertAtCursor(textInput, emoji);
+    });
+
+    emojiBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (emojiBtn.disabled) return;
+      emojiPopover.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!emojiPopover.classList.contains('hidden') && !emojiPopover.contains(e.target) && e.target !== emojiBtn) {
+        emojiPopover.classList.add('hidden');
+      }
+    });
+
+    imgBtn.addEventListener('click', () => {
+      if (!canSend() || !state.mediaSharingEnabled) return;
+      imgInput.value = '';
+      imgInput.click();
+    });
+
+    imgInput.addEventListener('change', async () => {
+      const file = imgInput.files && imgInput.files[0];
+      if (!file || !canSend()) return;
+      try {
+        showToast('جاري ضغط الصورة وحذف بيانات الموقع تلقائياً...', 1800);
+        const dataUrl = await window.MediaTools.prepareImageFile(file);
+        sendMedia({ kind: 'image', dataUrl });
+      } catch (err) {
+        showToast((err && err.message) || 'تعذر تجهيز الصورة.');
+      }
+    });
+
+    audioBtn.addEventListener('click', () => {
+      if (!canSend() || !state.mediaSharingEnabled) return;
+      audioInput.value = '';
+      audioInput.click();
+    });
+
+    audioInput.addEventListener('change', async () => {
+      const file = audioInput.files && audioInput.files[0];
+      if (!file || !canSend()) return;
+      try {
+        const dataUrl = await window.MediaTools.prepareAudioFile(file);
+        sendMedia({ kind: 'audio', dataUrl, durationSec: 0 });
+      } catch (err) {
+        showToast((err && err.message) || 'تعذر تجهيز الملف الصوتي.');
+      }
+    });
+
+    const recorder = new window.MediaTools.VoiceRecorder({
+      onTick: (sec) => {
+        recTimer.textContent = formatRecTime(sec);
+      },
+      onFinish: ({ dataUrl, durationSec }) => {
+        recBar.classList.add('hidden');
+        micBtn.classList.remove('is-recording');
+        if (canSend()) {
+          sendMedia({ kind: 'audio', dataUrl, durationSec });
+        }
+      },
+      onError: (msg) => {
+        recBar.classList.add('hidden');
+        micBtn.classList.remove('is-recording');
+        showToast(msg);
+      }
+    });
+
+    micBtn.addEventListener('click', () => {
+      if (!canSend() || !state.mediaSharingEnabled) return;
+      if (recorder.active) {
+        recorder.stop();
+      } else {
+        recBar.classList.remove('hidden');
+        micBtn.classList.add('is-recording');
+        recorder.start();
+      }
+    });
+
+    recCancelBtn.addEventListener('click', () => {
+      recorder.cancel();
+      recBar.classList.add('hidden');
+      micBtn.classList.remove('is-recording');
+      showToast('تم إلغاء التسجيل الصوتي.');
+    });
+  }
+
+  wireMediaToolbar({
+    emojiBtn: dom.chatEmojiBtn,
+    emojiPopover: dom.chatEmojiPopover,
+    imgBtn: dom.chatImgBtn,
+    imgInput: dom.chatImgInput,
+    audioBtn: dom.chatAudioFileBtn,
+    audioInput: dom.chatAudioInput,
+    micBtn: dom.chatMicBtn,
+    recBar: dom.chatRecBar,
+    recTimer: dom.chatRecTimer,
+    recCancelBtn: dom.chatRecCancelBtn,
+    textInput: dom.messageInput,
+    canSend: () => state.isConnectedToPartner && Boolean(socket),
+    sendMedia: (payload) => {
+      socket.emit('send_media', payload, (ack) => {
+        if (ack && ack.ok) {
+          addMediaBubble(ack.kind, ack.dataUrl, 'me', formatLocalTime(ack.sentAt), ack.durationSec);
+        } else {
+          showToast((ack && ack.error) || 'تعذر إرسال الملف.');
+        }
+      });
+    }
+  });
+
+  wireMediaToolbar({
+    emojiBtn: dom.pubEmojiBtn,
+    emojiPopover: dom.pubEmojiPopover,
+    imgBtn: dom.pubImgBtn,
+    imgInput: dom.pubImgInput,
+    audioBtn: dom.pubAudioFileBtn,
+    audioInput: dom.pubAudioInput,
+    micBtn: dom.pubMicBtn,
+    recBar: dom.pubRecBar,
+    recTimer: dom.pubRecTimer,
+    recCancelBtn: dom.pubRecCancelBtn,
+    textInput: dom.publicMessageInput,
+    canSend: () => state.inPublicRoom && Boolean(socket),
+    sendMedia: (payload) => {
+      socket.emit('public_send_media', payload, (ack) => {
+        if (ack && !ack.ok) {
+          showToast(ack.error || 'تعذر إرسال الملف.');
+        }
+      });
+    }
   });
 
   loadConfigAndConnect();

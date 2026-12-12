@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=3.2" />
+  <link rel="stylesheet" href="/css/style.css?v=3.3" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -144,18 +144,35 @@
         <span>الطرف الآخر يكتب الآن...</span>
       </div>
 
-      <form id="chatForm" class="chat-input-bar">
-        <input
-          id="messageInput"
-          type="text"
-          autocomplete="off"
-          maxlength="800"
-          disabled
-          placeholder="اكتب رسالتك هنا... (اضغط Esc للمسح والخروج السريع)"
-          class="chat-input"
-        />
-        <button id="sendBtn" type="submit" disabled class="btn-send">إرسال</button>
-      </form>
+      <div class="input-dock">
+        <div id="chatEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="اختر إيموجي"></div>
+        <div id="chatRecBar" class="rec-indicator hidden">
+          <span class="rec-dot"></span>
+          <span>جاري التسجيل الصوتي: <strong id="chatRecTimer">00:00</strong></span>
+          <button id="chatRecCancelBtn" type="button" class="rec-cancel-btn">إلغاء</button>
+        </div>
+
+        <form id="chatForm" class="chat-input-bar">
+          <div class="media-tools-row">
+            <button id="chatEmojiBtn" type="button" class="media-icon-btn" disabled title="إيموجي">😊</button>
+            <button id="chatImgBtn" type="button" class="media-icon-btn" disabled title="إرسال صورة">📷</button>
+            <button id="chatAudioFileBtn" type="button" class="media-icon-btn" disabled title="رفع ملف صوتي">🎵</button>
+            <button id="chatMicBtn" type="button" class="media-icon-btn" disabled title="تسجيل رسالة صوتية">🎤</button>
+            <input id="chatImgInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+            <input id="chatAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/webm,audio/mp4,audio/x-m4a" class="hidden" />
+          </div>
+          <input
+            id="messageInput"
+            type="text"
+            autocomplete="off"
+            maxlength="800"
+            disabled
+            placeholder="اكتب رسالتك هنا..."
+            class="chat-input"
+          />
+          <button id="sendBtn" type="submit" disabled class="btn-send">إرسال</button>
+        </form>
+      </div>
     </section>
 
     <!-- 3. شاشة ديوانية الدولة (الغرفة الجماعية) -->
@@ -184,17 +201,34 @@
 
       <div id="publicMessagesContainer" class="messages-area" role="log" aria-live="polite"></div>
 
-      <form id="publicChatForm" class="chat-input-bar">
-        <input
-          id="publicMessageInput"
-          type="text"
-          autocomplete="off"
-          maxlength="800"
-          placeholder="شارك رسالتك في الديوانية..."
-          class="chat-input"
-        />
-        <button id="publicSendBtn" type="submit" class="btn-send">إرسال</button>
-      </form>
+      <div class="input-dock">
+        <div id="pubEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="اختر إيموجي"></div>
+        <div id="pubRecBar" class="rec-indicator hidden">
+          <span class="rec-dot"></span>
+          <span>جاري التسجيل الصوتي: <strong id="pubRecTimer">00:00</strong></span>
+          <button id="pubRecCancelBtn" type="button" class="rec-cancel-btn">إلغاء</button>
+        </div>
+
+        <form id="publicChatForm" class="chat-input-bar">
+          <div class="media-tools-row">
+            <button id="pubEmojiBtn" type="button" class="media-icon-btn" title="إيموجي">😊</button>
+            <button id="pubImgBtn" type="button" class="media-icon-btn" title="إرسال صورة">📷</button>
+            <button id="pubAudioFileBtn" type="button" class="media-icon-btn" title="رفع ملف صوتي">🎵</button>
+            <button id="pubMicBtn" type="button" class="media-icon-btn" title="تسجيل رسالة صوتية">🎤</button>
+            <input id="pubImgInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+            <input id="pubAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/webm,audio/mp4,audio/x-m4a" class="hidden" />
+          </div>
+          <input
+            id="publicMessageInput"
+            type="text"
+            autocomplete="off"
+            maxlength="800"
+            placeholder="شارك رسالتك في الديوانية..."
+            class="chat-input"
+          />
+          <button id="publicSendBtn" type="submit" class="btn-send">إرسال</button>
+        </form>
+      </div>
     </section>
   </main>
 
@@ -251,8 +285,9 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/audio.js?v=3.2"></script>
-  <script src="/js/gamesUI.js?v=3.2"></script>
-  <script src="/js/app.js?v=3.2"></script>
+  <script src="/js/audio.js?v=3.3"></script>
+  <script src="/js/gamesUI.js?v=3.3"></script>
+  <script src="/js/mediaTools.js?v=3.3"></script>
+  <script src="/js/app.js?v=3.3"></script>
 </body>
 </html>

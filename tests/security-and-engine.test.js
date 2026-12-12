@@ -318,3 +318,24 @@ test('GameEngine validates Tic-Tac-Toe, Connect Four, RPS, and Would You Rather 
   assert.equal(bMove1.payload.forP1.yourHand.length, 3);
   assert.equal(bMove1.payload.forP2.isYourTurn, true);
 });
+
+test('MediaValidator allows valid PNG/audio and blocks SVG XSS & spoofed image signatures', () => {
+  const { validateMediaDataUrl } = require('../src/security/mediaValidator');
+
+  // 1x1 valid PNG (magic bytes 89 50 4E 47)
+  const validPng =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal(validateMediaDataUrl('image', validPng).valid, true);
+
+  // SVG must be blocked (XSS vector)
+  const svgAttack = 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+PC9zdmc+';
+  assert.equal(validateMediaDataUrl('image', svgAttack).valid, false);
+
+  // Fake PNG header (HTML disguised as image/png) must be blocked by magic bytes check
+  const fakePng = `data:image/png;base64,${Buffer.from('<html><script>alert(1)</script></html>').toString('base64')}`;
+  assert.equal(validateMediaDataUrl('image', fakePng).valid, false);
+
+  // Valid short audio/webm payload
+  const validAudio = `data:audio/webm;codecs=opus;base64,${Buffer.alloc(256, 1).toString('base64')}`;
+  assert.equal(validateMediaDataUrl('audio', validAudio).valid, true);
+});

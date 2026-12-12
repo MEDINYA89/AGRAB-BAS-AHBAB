@@ -85,6 +85,7 @@
     togglePii: document.getElementById('togglePii'),
     toggleAntiClone: document.getElementById('toggleAntiClone'),
     togglePublicRoom: document.getElementById('togglePublicRoom'),
+    toggleMediaSharing: document.getElementById('toggleMediaSharing'),
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
@@ -332,6 +333,9 @@
     if (dom.togglePublicRoom) {
       dom.togglePublicRoom.checked = s.publicRoomEnabled !== false;
     }
+    if (dom.toggleMediaSharing) {
+      dom.toggleMediaSharing.checked = s.mediaSharingEnabled !== false;
+    }
     dom.toggleMaintenance.checked = Boolean(s.maintenanceMode);
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
@@ -554,6 +558,14 @@
     dom.clearPublicRoomBtn.addEventListener('click', async () => {
       const res = await api('/api/admin/public-room/clear', { method: 'POST' });
       if (res.ok) showToast('تم مسح رسائل الغرفة الجماعية بنجاح 🧹');
+    });
+  }
+  if (dom.toggleMediaSharing) {
+    dom.toggleMediaSharing.addEventListener('change', () => {
+      saveSettingsPatch(
+        { mediaSharingEnabled: dom.toggleMediaSharing.checked },
+        dom.toggleMediaSharing.checked ? 'تم تفعيل الصور والصوتيات 📷🎤' : 'تم إيقاف الصور والصوتيات مؤقتاً'
+      );
     });
   }
   dom.toggleMaintenance.addEventListener('change', () => {

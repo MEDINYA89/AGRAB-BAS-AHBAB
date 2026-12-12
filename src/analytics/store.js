@@ -52,6 +52,7 @@ class AnalyticsStore {
       piiShieldDefaultEnabled: true,
       antiCloneEnabled: true,
       publicRoomEnabled: true,
+      mediaSharingEnabled: true,
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: []
@@ -206,6 +207,9 @@ class AnalyticsStore {
     }
     if (typeof patch.publicRoomEnabled === 'boolean') {
       this.settings.publicRoomEnabled = patch.publicRoomEnabled;
+    }
+    if (typeof patch.mediaSharingEnabled === 'boolean') {
+      this.settings.mediaSharingEnabled = patch.mediaSharingEnabled;
     }
     if (typeof patch.maintenanceMode === 'boolean') {
       this.settings.maintenanceMode = patch.maintenanceMode;
