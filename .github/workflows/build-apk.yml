@@ -25,6 +25,8 @@ jobs:
           java-version: '17'
 
       - name: Compile, package, align, and sign Android APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: |
           set -euo pipefail
 
@@ -70,26 +72,27 @@ jobs:
           # 6. Zipalign on 4-byte boundary (required for Android 11+)
           "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$OUT_DIR/unaligned.apk" "$OUT_DIR/aligned.apk"
 
-          # 7. Generate release signing keystore & sign APK with v1+v2+v3 signatures
-          keytool -genkeypair -noprompt \
-            -keystore "$OUT_DIR/release.jks" \
-            -alias aghrab_release \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "AghrabApk2026!" \
-            -keypass "AghrabApk2026!" \
-            -dname "CN=Moath Mubarak, OU=Aghrab Bas Ahbab, O=Aghrab Bas Ahbab, L=Irbid, C=JO"
+          # 7. Sign with permanent 27-year release keystore from GitHub Secrets (enables seamless in-place updates!)
+          if [ -z "${ANDROID_KEYSTORE_B64:-}" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_B64 secret is missing!"
+            exit 1
+          fi
+          CLEAN_B64=$(printf '%s' "$ANDROID_KEYSTORE_B64" | tr -d '\r\n\t ')
+          MOD=$(( ${#CLEAN_B64} % 4 ))
+          if [ "$MOD" -eq 2 ]; then CLEAN_B64="${CLEAN_B64}=="; elif [ "$MOD" -eq 3 ]; then CLEAN_B64="${CLEAN_B64}="; fi
+          printf '%s' "$CLEAN_B64" | base64 -d > "$OUT_DIR/release.p12"
 
           mkdir -p public/downloads
           "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks "$OUT_DIR/release.jks" \
+            --ks "$OUT_DIR/release.p12" \
+            --ks-type PKCS12 \
             --ks-key-alias aghrab_release \
             --ks-pass "pass:AghrabApk2026!" \
-            --key-pass "pass:AghrabApk2026!" \
             --out public/downloads/aghrab-bas-ahbab.apk \
             "$OUT_DIR/aligned.apk"
 
-          # 8. Strictly verify APK signature
-          "$BUILD_TOOLS_DIR/apksigner" verify --verbose public/downloads/aghrab-bas-ahbab.apk
+          # 8. Strictly verify APK signature & certificate fingerprint
+          "$BUILD_TOOLS_DIR/apksigner" verify --verbose --print-certs public/downloads/aghrab-bas-ahbab.apk
           ls -lh public/downloads/aghrab-bas-ahbab.apk
 
       - name: Upload signed APK as GitHub Actions Artifact

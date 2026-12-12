@@ -309,8 +309,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '4.5',
-        appLatestVersionCode: 7,
+        appLatestVersion: '4.6',
+        appLatestVersionCode: 8,
         appForceUpdate: false
       })
     });

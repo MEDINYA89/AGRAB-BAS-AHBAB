@@ -189,8 +189,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '4.5',
-      latestVersionCode: Number(s.appLatestVersionCode) || 7,
+      latestVersion: s.appLatestVersion || '4.6',
+      latestVersionCode: Number(s.appLatestVersionCode) || 8,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'تحديث جديد متاح للتطبيق.',

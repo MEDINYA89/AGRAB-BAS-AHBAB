@@ -670,6 +670,17 @@
     saveSettingsPatch({ maintenanceMessage: dom.maintenanceMsgInput.value }, 'تم حفظ رسالة الصيانة ✅');
   });
 
+  if (dom.toggleAppForceUpdate) {
+    dom.toggleAppForceUpdate.addEventListener('change', () => {
+      saveSettingsPatch(
+        { appForceUpdate: dom.toggleAppForceUpdate.checked },
+        dom.toggleAppForceUpdate.checked
+          ? 'تم تفعيل التحديث الإجباري لجميع التطبيقات الأقدم ⚡'
+          : 'تم إيقاف التحديث الإجباري (أصبح التحديث اختيارياً) ✅'
+      );
+    });
+  }
+
   if (dom.appUpdateForm) {
     dom.appUpdateForm.addEventListener('submit', (e) => {
       e.preventDefault();
