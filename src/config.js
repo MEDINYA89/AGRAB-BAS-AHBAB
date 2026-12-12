@@ -125,7 +125,7 @@ module.exports = {
   ALLOW_SELF_IP_MATCH:
     process.env.ALLOW_SELF_IP_MATCH !== undefined
       ? process.env.ALLOW_SELF_IP_MATCH === 'true'
-      : !IS_PROD,
+      : true,
   TURNSTILE_SITE_KEY: (process.env.TURNSTILE_SITE_KEY || '').trim(),
   TURNSTILE_SECRET_KEY: (process.env.TURNSTILE_SECRET_KEY || '').trim(),
   IP_HASH_PEPPER: (process.env.IP_HASH_PEPPER || '').trim(),
@@ -141,7 +141,7 @@ module.exports = {
     reportBanThreshold: 3,
     reportBanDurationMs: 15 * 60 * 1000 // 15 دقيقة حظر مؤقت في الذاكرة فقط
   },
-  MATCH_RELAX_DELAY_MS: 6500,
+  MATCH_RELAX_DELAY_MS: 4000,
   ARAB_COUNTRIES,
   CHAT_MODES,
   sanitizeCountry,

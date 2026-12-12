@@ -13,7 +13,7 @@ services:
       - key: TRUST_PROXY
         value: "1"
       - key: ALLOW_SELF_IP_MATCH
-        value: "false"
+        value: "true"
       # قفل CORS على نطاق المنصة الرسمي فقط لمنع المواقع المقلّدة
       - key: ALLOWED_ORIGINS
         value: "https://aghrab-bas-ahbab.onrender.com"

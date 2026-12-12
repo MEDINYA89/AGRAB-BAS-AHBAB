@@ -9,14 +9,24 @@ class Matchmaker {
     this.waitingQueue = [];
     // الغرف النشطة: socketId -> { roomId, partnerSocketId, partnerIpHash, commonTags, mode, strictPrivacy }
     this.activeRooms = new Map();
-    // حظر إعادة المطابقة بين شخصين (مبني على ipHash لمنع التحايل بإعادة فتح الصفحة): ipHash -> Set(blockedIpHash)
+    // حظر إعادة المطابقة بين شخصين (بصمة IP للشبكات المختلفة + socketId للشبكات المشتركة CGNAT/Wi-Fi)
     this.blockedPairs = new Map();
+    this.blockedSockets = new Map();
   }
 
-  isPairBlocked(ipHashA, ipHashB) {
+  isPairBlocked(ipHashA, ipHashB, socketIdA = null, socketIdB = null) {
     if (!config.ALLOW_SELF_IP_MATCH && ipHashA === ipHashB) {
       return true;
     }
+    if (socketIdA && socketIdB) {
+      const sA = this.blockedSockets.get(socketIdA);
+      if (sA && sA.has(socketIdB)) return true;
+      const sB = this.blockedSockets.get(socketIdB);
+      if (sB && sB.has(socketIdA)) return true;
+    }
+    // إذا كانا على نفس الـ IP المشترك (Wi-Fi أو CGNAT) نعتمد حظر الجلسة فقط دون تعطيل الشبكة كلها
+    if (ipHashA === ipHashB) return false;
+
     const aBlocked = this.blockedPairs.get(ipHashA);
     if (aBlocked && aBlocked.has(ipHashB)) return true;
     const bBlocked = this.blockedPairs.get(ipHashB);
@@ -24,8 +34,14 @@ class Matchmaker {
     return false;
   }
 
-  blockPair(reporterIpHash, targetIpHash) {
-    if (!reporterIpHash || !targetIpHash) return;
+  blockPair(reporterIpHash, targetIpHash, reporterSocketId = null, targetSocketId = null) {
+    if (reporterSocketId && targetSocketId) {
+      if (!this.blockedSockets.has(reporterSocketId)) {
+        this.blockedSockets.set(reporterSocketId, new Set());
+      }
+      this.blockedSockets.get(reporterSocketId).add(targetSocketId);
+    }
+    if (!reporterIpHash || !targetIpHash || reporterIpHash === targetIpHash) return;
     if (!this.blockedPairs.has(reporterIpHash)) {
       this.blockedPairs.set(reporterIpHash, new Set());
     }
@@ -56,7 +72,9 @@ class Matchmaker {
    */
   scoreCandidate(seeker, candidate, allowRelaxed) {
     if (seeker.socketId === candidate.socketId) return -1;
-    if (this.isPairBlocked(seeker.ipHash, candidate.ipHash)) return -1;
+    if (this.isPairBlocked(seeker.ipHash, candidate.ipHash, seeker.socketId, candidate.socketId)) {
+      return -1;
+    }
 
     const now = Date.now();
     const candidateWaitedLong = now - candidate.joinedAt >= config.MATCH_RELAX_DELAY_MS;
@@ -163,22 +181,18 @@ class Matchmaker {
   sweepRelaxedMatches() {
     const now = Date.now();
     const matches = [];
+    const snapshotIds = this.waitingQueue
+      .filter((entry) => now - entry.joinedAt >= config.MATCH_RELAX_DELAY_MS)
+      .map((entry) => entry.socketId);
 
-    let i = 0;
-    while (i < this.waitingQueue.length) {
-      const entry = this.waitingQueue[i];
-      if (now - entry.joinedAt >= config.MATCH_RELAX_DELAY_MS) {
-        this.waitingQueue.splice(i, 1);
-        const result = this.enqueueOrMatch(entry, { allowRelaxed: true });
-        if (result.matched) {
-          matches.push(result);
-          // لا نزيد i لأن العنصر أُزيل
-          continue;
-        }
-        // إذا لم يُطابق حتى بعد التوسيع، أُعيد إلى نهاية الطابور، ننتقل للتالي
-        return matches;
+    for (const sockId of snapshotIds) {
+      const idx = this.waitingQueue.findIndex((e) => e.socketId === sockId);
+      if (idx === -1) continue;
+      const entry = this.waitingQueue.splice(idx, 1)[0];
+      const result = this.enqueueOrMatch(entry, { allowRelaxed: true });
+      if (result.matched) {
+        matches.push(result);
       }
-      i += 1;
     }
 
     return matches;

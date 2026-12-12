@@ -153,11 +153,13 @@
     dom.sendBtn.disabled = !active;
     dom.reportBtn.disabled = !active;
 
+    dom.gamesBar.querySelectorAll('.game-pill').forEach((btn) => {
+      btn.disabled = !active;
+    });
+
     if (active) {
-      dom.gamesBar.classList.remove('hidden');
       dom.messageInput.focus();
     } else {
-      dom.gamesBar.classList.add('hidden');
       dom.typingIndicator.classList.add('hidden');
     }
   }

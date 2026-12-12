@@ -604,7 +604,12 @@ function createAppServer() {
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) return;
 
-      matchmaker.blockPair(socket.data.ipHash, roomInfo.partnerIpHash);
+      matchmaker.blockPair(
+        socket.data.ipHash,
+        roomInfo.partnerIpHash,
+        socket.id,
+        roomInfo.partnerSocketId
+      );
       const reportOutcome = rateLimiter.recordReport(socket.data.ipHash, roomInfo.partnerIpHash);
 
       analytics.recordIncident('report', {

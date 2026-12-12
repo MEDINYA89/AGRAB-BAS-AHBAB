@@ -708,12 +708,13 @@ select {
 
 /* شريط الألعاب */
 .games-bar {
-  padding: 8px 14px;
-  background: rgba(30, 27, 75, 0.45);
+  padding: 9px 14px;
+  background: rgba(30, 27, 75, 0.55);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .games-label {
@@ -725,13 +726,15 @@ select {
 
 .games-scroll {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.games-scroll::-webkit-scrollbar {
-  display: none;
+
+.game-pill:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .game-pill {
