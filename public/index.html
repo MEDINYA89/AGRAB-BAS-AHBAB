@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=2.3" />
+  <link rel="stylesheet" href="/css/style.css?v=3.0" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -31,11 +31,6 @@
       </div>
 
       <div class="topbar-actions">
-        <button id="securityModalBtn" class="icon-pill" type="button" title="سياسة الخصوصية والحماية">
-          <span class="pill-ico">🛡️</span>
-          <span class="pill-label">حماية عالية</span>
-        </button>
-
         <button id="soundToggleBtn" class="icon-pill" type="button" title="تفعيل أو كتم المؤثرات الصوتية" aria-pressed="true">
           <span id="soundIcon" class="pill-ico">🔊</span>
         </button>
@@ -58,7 +53,8 @@
           <span class="trust-pill">🔒 بدون تسجيل</span>
           <span class="trust-pill">🧹 صفر تخزين للرسائل</span>
           <span class="trust-pill">🛡️ حجب الروابط والـ IP</span>
-          <span class="trust-pill">🎮 5 ألعاب مدمجة</span>
+          <span class="trust-pill">🎮 7 ألعاب (شطرنج + شدّة)</span>
+          <span class="trust-pill">🌐 غرفة جماعية عامة</span>
         </div>
       </div>
 
@@ -151,11 +147,35 @@
       <!-- مكان Cloudflare Turnstile (يظهر فقط عند التفعيل في الإنتاج) -->
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <!-- زر البدء -->
-      <button id="startChatBtn" type="button" class="btn-primary-hero">
-        <span>ابدأ الدردشة الآن</span>
-        <span class="btn-arrow">🚀</span>
-      </button>
+      <!-- زر البدء ثنائي + زر الغرفة الجماعية العامة -->
+      <div class="cta-stack">
+        <button id="startChatBtn" type="button" class="btn-primary-hero">
+          <span>ابدأ دردشة ثنائية عشوائية الآن</span>
+          <span class="btn-arrow">🚀</span>
+        </button>
+
+        <div class="public-room-entry" id="publicRoomEntryBox">
+          <div class="public-entry-top">
+            <div>
+              <strong>🌐 الغرفة الجماعية العامة (الديوانية)</strong>
+              <span>دردشة عربية مفتوحة للجميع بلا تسجيل وبنفس الحماية الصارمة</span>
+            </div>
+            <span class="public-count-pill">متواجد الآن: <b id="landingPublicCount">0</b></span>
+          </div>
+          <div class="public-entry-form">
+            <input
+              id="publicNicknameInput"
+              type="text"
+              maxlength="18"
+              placeholder="اسم مستعار مؤقت (اختياري)..."
+              class="input-control"
+            />
+            <button id="joinPublicRoomBtn" type="button" class="btn-public-enter">
+              دخول الغرفة الجماعية 💬
+            </button>
+          </div>
+        </div>
+      </div>
 
       <p class="legal-note">
         بالنقر على «ابدأ الدردشة» تقرّ بأن عمرك 18 عاماً أو أكثر وتلتزم بالآداب العامة واحترام الآخرين.
@@ -191,15 +211,17 @@
         </div>
       </div>
 
-      <!-- شريط الألعاب السريعة الخمسة -->
+      <!-- شريط الألعاب السبعة -->
       <div id="gamesBar" class="games-bar">
-        <span class="games-label">🎮 ألعاب كسر الجليد (5):</span>
+        <span class="games-label">🎮 ألعاب كسر الجليد (7):</span>
         <div class="games-scroll">
-          <button type="button" class="game-pill" data-game="icebreaker" disabled>💡 سؤال كسر جليد</button>
-          <button type="button" class="game-pill" data-game="wyr" disabled>🎲 لو خيروك</button>
-          <button type="button" class="game-pill" data-game="rps" disabled>✊ حجر ورقة مقص</button>
+          <button type="button" class="game-pill" data-game="chess" disabled>♟️ شطرنج</button>
+          <button type="button" class="game-pill" data-game="basra" disabled>🃏 شدّة (باصرة)</button>
           <button type="button" class="game-pill" data-game="ttt" disabled>❌ إكس أو</button>
           <button type="button" class="game-pill" data-game="c4" disabled>🔴 أربعة في صف</button>
+          <button type="button" class="game-pill" data-game="rps" disabled>✊ حجر ورقة مقص</button>
+          <button type="button" class="game-pill" data-game="wyr" disabled>🎲 لو خيروك</button>
+          <button type="button" class="game-pill" data-game="icebreaker" disabled>💡 سؤال كسر جليد</button>
         </div>
       </div>
 
@@ -226,6 +248,45 @@
         <button id="sendBtn" type="submit" disabled class="btn-send">إرسال</button>
       </form>
     </section>
+
+    <!-- 3. شاشة الغرفة الجماعية العامة (الديوانية) -->
+    <section id="publicRoomView" class="chat-shell glass hidden" aria-label="الغرفة الجماعية العامة">
+      <div class="chat-header">
+        <div class="partner-info">
+          <div class="partner-avatar">🌐</div>
+          <div class="partner-meta">
+            <div class="partner-title-row">
+              <h2>الديوانية العربية العامة</h2>
+              <span class="mini-badge badge-shield">🛡️ درع حماية نشط</span>
+            </div>
+            <p id="publicRoomSub">المتواجدون في الغرفة الآن: <strong id="publicRoomCount">1</strong> • محادثة مؤقتة بلا تخزين</p>
+          </div>
+        </div>
+
+        <div class="chat-controls">
+          <button id="switchToRandomBtn" type="button" class="ctrl-btn ctrl-warn">
+            💬 دردشة ثنائية
+          </button>
+          <button id="leavePublicRoomBtn" type="button" class="ctrl-btn ctrl-ghost" title="مغادرة الغرفة (Esc)">
+            🧹 خروج
+          </button>
+        </div>
+      </div>
+
+      <div id="publicMessagesContainer" class="messages-area" role="log" aria-live="polite"></div>
+
+      <form id="publicChatForm" class="chat-input-bar">
+        <input
+          id="publicMessageInput"
+          type="text"
+          autocomplete="off"
+          maxlength="800"
+          placeholder="شارك الجميع رسالتك في الديوانية العامة..."
+          class="chat-input"
+        />
+        <button id="publicSendBtn" type="submit" class="btn-send">إرسال</button>
+      </form>
+    </section>
   </main>
 
   <!-- تذييل الحقوق والمطوّر -->
@@ -236,24 +297,6 @@
       <span class="dev-credit">برمجة وتطوير <strong class="dev-name">معاذ مبارك</strong></span>
     </div>
   </footer>
-
-  <!-- نافذة تفاصيل الحماية ومنع التسريب -->
-  <div id="securityModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="securityModalTitle">
-    <div class="modal-card glass">
-      <div class="modal-header">
-        <h3 id="securityModalTitle">🛡️ منظومة الحماية ومنع التسريب</h3>
-        <button id="closeSecurityModalBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
-      </div>
-      <ul class="security-list">
-        <li><strong>صفر تسريب لعنوان IP:</strong> جميع الرسائل تمر عبر الخادم فقط (لا يوجد اتصال مباشر P2P/WebRTC بين المستخدمين).</li>
-        <li><strong>صفر تخزين وصفر سجلات:</strong> لا تُحفظ أي رسالة في قاعدة بيانات أو ملفات Log، وتُمسح نهائياً فور انتهاء المحادثة.</li>
-        <li><strong>درع البيانات الشخصية:</strong> يحجب الروابط المشبوهة ويخفي تلقائياً أرقام الهواتف والإيميلات وحسابات التواصل لمنع الاستدراج أو التسريب.</li>
-        <li><strong>فلتر عربي ذكي:</strong> يطبّع النص العربي ويكتشف محاولات التحايل بالتشكيل أو الرموز لمنع الإساءة والسبام.</li>
-        <li><strong>حظر فوري مشفّر:</strong> عند الإبلاغ يُحظر المسيء باستخدام بصمة مشفّرة مؤقتة (HMAC-SHA256) تتجدد يومياً دون حفظ IP الحقيقي.</li>
-        <li><strong>مسح سريع بالزر Esc:</strong> اضغط زر <code>Esc</code> في أي لحظة لمغادرة المحادثة ومسح الشاشة فوراً.</li>
-      </ul>
-    </div>
-  </div>
 
   <!-- إشعار عائم (Toast) -->
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
@@ -276,8 +319,8 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/audio.js?v=2.3"></script>
-  <script src="/js/gamesUI.js?v=2.3"></script>
-  <script src="/js/app.js?v=2.3"></script>
+  <script src="/js/audio.js?v=3.0"></script>
+  <script src="/js/gamesUI.js?v=3.0"></script>
+  <script src="/js/app.js?v=3.0"></script>
 </body>
 </html>

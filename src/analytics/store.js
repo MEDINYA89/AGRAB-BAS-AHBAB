@@ -34,7 +34,9 @@ function createEmptyDay(dayKey) {
       wyr: 0,
       rps: 0,
       ttt: 0,
-      c4: 0
+      c4: 0,
+      chess: 0,
+      basra: 0
     }
   };
 }
@@ -49,6 +51,7 @@ class AnalyticsStore {
       linkBlockerEnabled: true,
       piiShieldDefaultEnabled: true,
       antiCloneEnabled: true,
+      publicRoomEnabled: true,
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: []
@@ -201,6 +204,9 @@ class AnalyticsStore {
     if (typeof patch.antiCloneEnabled === 'boolean') {
       this.settings.antiCloneEnabled = patch.antiCloneEnabled;
     }
+    if (typeof patch.publicRoomEnabled === 'boolean') {
+      this.settings.publicRoomEnabled = patch.publicRoomEnabled;
+    }
     if (typeof patch.maintenanceMode === 'boolean') {
       this.settings.maintenanceMode = patch.maintenanceMode;
     }
@@ -260,7 +266,7 @@ class AnalyticsStore {
       blockedCloners: 0
     };
     const countries = {};
-    const gameBreakdown = { icebreaker: 0, wyr: 0, rps: 0, ttt: 0, c4: 0 };
+    const gameBreakdown = { icebreaker: 0, wyr: 0, rps: 0, ttt: 0, c4: 0, chess: 0, basra: 0 };
 
     const matchingKeys = Object.keys(this.days)
       .filter((k) => !cutoffKey || k >= cutoffKey)

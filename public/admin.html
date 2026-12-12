@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/admin.css?v=2.2" />
+  <link rel="stylesheet" href="/css/admin.css?v=3.0" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -235,6 +235,17 @@
               </label>
             </div>
 
+            <div class="toggle-row">
+              <div>
+                <strong>🌐 الغرفة الجماعية العامة (الديوانية)</strong>
+                <span>تفعيل أو إيقاف دخول الزوار إلى غرفة الدردشة الجماعية العامة</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="togglePublicRoom" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
             <div class="toggle-row danger-row">
               <div>
                 <strong>🚧 وضع الصيانة (Maintenance Mode)</strong>
@@ -253,6 +264,7 @@
               <input id="maintenanceMsgInput" type="text" maxlength="200" class="input-control" />
               <button id="saveMaintMsgBtn" type="button" class="btn-secondary">حفظ</button>
             </div>
+            <button id="clearPublicRoomBtn" type="button" class="btn-ghost-xs">🧹 مسح رسائل الغرفة الجماعية الآن</button>
           </div>
         </div>
 
@@ -361,6 +373,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=2.2"></script>
+  <script src="/js/admin.js?v=3.0"></script>
 </body>
 </html>

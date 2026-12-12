@@ -41,15 +41,24 @@
     tags: [],
     isConnectedToPartner: false,
     inChatView: false,
+    inPublicRoom: false,
+    myPublicSessionId: null,
+    publicRoomEnabled: true,
     turnstileSiteKey: null,
     turnstileToken: null,
     turnstileVerified: true,
     maintenanceMode: false,
     maintenanceMessage: '',
-    liveStats: { online: 1, waiting: 0, activeRooms: 0 },
+    liveStats: { online: 1, waiting: 0, activeRooms: 0, publicRoomCount: 0 },
     typingTimer: null,
-    waitingHintTimer: null
+    waitingHintTimer: null,
+    autoNextTimer: null
   };
+
+  function formatLocalTime(sentAt) {
+    const dt = sentAt ? new Date(sentAt) : new Date();
+    return dt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  }
 
   const dom = {
     brandHomeBtn: document.getElementById('brandHomeBtn'),
@@ -72,6 +81,18 @@
     strictPrivacyToggle: document.getElementById('strictPrivacyToggle'),
     turnstileContainer: document.getElementById('turnstileContainer'),
     startChatBtn: document.getElementById('startChatBtn'),
+    publicRoomEntryBox: document.getElementById('publicRoomEntryBox'),
+    landingPublicCount: document.getElementById('landingPublicCount'),
+    publicNicknameInput: document.getElementById('publicNicknameInput'),
+    joinPublicRoomBtn: document.getElementById('joinPublicRoomBtn'),
+
+    publicRoomView: document.getElementById('publicRoomView'),
+    publicRoomCount: document.getElementById('publicRoomCount'),
+    publicMessagesContainer: document.getElementById('publicMessagesContainer'),
+    publicChatForm: document.getElementById('publicChatForm'),
+    publicMessageInput: document.getElementById('publicMessageInput'),
+    switchToRandomBtn: document.getElementById('switchToRandomBtn'),
+    leavePublicRoomBtn: document.getElementById('leavePublicRoomBtn'),
 
     partnerAvatar: document.getElementById('partnerAvatar'),
     partnerTitle: document.getElementById('partnerTitle'),
@@ -167,14 +188,73 @@
   }
 
   function panicExitToHome() {
+    clearTimeout(state.autoNextTimer);
+    clearTimeout(state.waitingHintTimer);
     if (state.inChatView && socket) {
       socket.emit('cancel_search');
     }
+    if (state.inPublicRoom && socket) {
+      socket.emit('leave_public_room');
+    }
     clearMessagesFromDOM();
+    if (dom.publicMessagesContainer) dom.publicMessagesContainer.replaceChildren();
     setChatActive(false);
     dom.chatView.classList.add('hidden');
+    if (dom.publicRoomView) dom.publicRoomView.classList.add('hidden');
     dom.landingView.classList.remove('hidden');
     state.inChatView = false;
+    state.inPublicRoom = false;
+  }
+
+  function addPublicSystemMessage(text, variant = '') {
+    const pill = document.createElement('div');
+    pill.className = variant ? `sys-pill ${variant}` : 'sys-pill';
+    pill.textContent = text;
+    dom.publicMessagesContainer.appendChild(pill);
+    dom.publicMessagesContainer.scrollTop = dom.publicMessagesContainer.scrollHeight;
+  }
+
+  function appendPublicMessage(msg) {
+    const isMe = msg.senderSessionId === state.myPublicSessionId;
+    const row = document.createElement('div');
+    row.className = `msg-row ${isMe ? 'me' : 'partner'}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'pub-msg-meta';
+    const flag = (msg.country && msg.country.flag) || '🌍';
+    const nick = document.createElement('span');
+    nick.className = 'pub-nick';
+    nick.textContent = `${flag} ${msg.nickname}`;
+    meta.appendChild(nick);
+
+    if (!isMe) {
+      const repBtn = document.createElement('button');
+      repBtn.type = 'button';
+      repBtn.className = 'pub-report-mini';
+      repBtn.title = 'إبلاغ عن هذا المشارك';
+      repBtn.textContent = '🚩';
+      repBtn.addEventListener('click', () => {
+        if (!socket) return;
+        socket.emit('public_report_user', msg.senderSessionId, (res) => {
+          showToast((res && (res.text || res.error)) || 'تم تسجيل البلاغ.');
+        });
+      });
+      meta.appendChild(repBtn);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-bubble';
+    bubble.textContent = msg.text;
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'msg-time';
+    timeEl.textContent = formatLocalTime(msg.sentAt);
+
+    row.appendChild(meta);
+    row.appendChild(bubble);
+    row.appendChild(timeEl);
+    dom.publicMessagesContainer.appendChild(row);
+    dom.publicMessagesContainer.scrollTop = dom.publicMessagesContainer.scrollHeight;
   }
 
   // --- إدارة الاهتمامات ---
@@ -266,13 +346,18 @@
       showToast(err && err.message ? err.message : 'تعذر الاتصال بالخادم حالياً.');
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
       }
       if (typeof waiting === 'number') state.liveStats.waiting = waiting;
       if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
+      if (typeof publicRoomCount === 'number') {
+        state.liveStats.publicRoomCount = publicRoomCount;
+        if (dom.landingPublicCount) dom.landingPublicCount.textContent = String(publicRoomCount);
+        if (dom.publicRoomCount) dom.publicRoomCount.textContent = String(publicRoomCount);
+      }
 
       if (state.inChatView && !state.isConnectedToPartner && dom.partnerAvatar.textContent === '🔍') {
         dom.partnerSub.textContent = `في محادثات نشطة الآن: ${state.liveStats.activeRooms * 2} • بانتظار شريك: ${state.liveStats.waiting}`;
@@ -290,6 +375,13 @@
       if (typeof policy.piiShieldDefaultEnabled === 'boolean') {
         dom.strictPrivacyToggle.checked = policy.piiShieldDefaultEnabled;
       }
+      if (typeof policy.publicRoomEnabled === 'boolean') {
+        state.publicRoomEnabled = policy.publicRoomEnabled;
+        if (!policy.publicRoomEnabled && state.inPublicRoom) {
+          panicExitToHome();
+          showToast('تم إغلاق الغرفة الجماعية مؤقتاً من قِبل الإدارة.');
+        }
+      }
     });
 
     socket.on('admin_broadcast', ({ text }) => {
@@ -297,7 +389,29 @@
       showToast(`📢 إعلان الإدارة: ${text}`, 6500);
       if (state.inChatView) {
         addSystemMessage(`📢 إعلان الإدارة: ${text}`, 'warn');
+      } else if (state.inPublicRoom) {
+        addPublicSystemMessage(`📢 إعلان الإدارة: ${text}`, 'warn');
       }
+    });
+
+    socket.on('public_room_stats', ({ count }) => {
+      if (typeof count === 'number' && dom.publicRoomCount) {
+        dom.publicRoomCount.textContent = String(count);
+      }
+    });
+
+    socket.on('public_receive_message', (msg) => {
+      if (!state.inPublicRoom) return;
+      appendPublicMessage(msg);
+      if (msg.senderSessionId !== state.myPublicSessionId && window.ChatAudio) {
+        window.ChatAudio.playMessage();
+      }
+    });
+
+    socket.on('public_room_cleared', ({ text }) => {
+      if (!state.inPublicRoom) return;
+      dom.publicMessagesContainer.replaceChildren();
+      addPublicSystemMessage(text || '🧹 تم مسح سجل رسائل الغرفة الجماعية.', 'warn');
     });
 
     socket.on('waiting', (info = {}) => {
@@ -347,6 +461,7 @@
 
     socket.on('matched', ({ partnerCountry, commonTags, mode, strictPrivacy, wasRelaxed }) => {
       clearTimeout(state.waitingHintTimer);
+      clearTimeout(state.autoNextTimer);
       clearMessagesFromDOM();
       setChatActive(true);
 
@@ -379,9 +494,9 @@
       if (window.ChatAudio) window.ChatAudio.playMatch();
     });
 
-    socket.on('receive_message', ({ text, time }) => {
+    socket.on('receive_message', ({ text, sentAt, time }) => {
       dom.typingIndicator.classList.add('hidden');
-      addMessageBubble(text, 'partner', time);
+      addMessageBubble(text, 'partner', sentAt ? formatLocalTime(sentAt) : time || formatLocalTime());
       if (window.ChatAudio) window.ChatAudio.playMessage();
     });
 
@@ -395,10 +510,18 @@
 
     socket.on('partner_disconnected', ({ reason } = {}) => {
       setChatActive(false);
-      dom.partnerAvatar.textContent = '👋';
-      dom.partnerTitle.textContent = 'انتهت المحادثة';
-      dom.partnerSub.textContent = 'المحادثة محذوفة تلقائياً ولا يُحتفظ بأي أثر';
-      addSystemMessage(`⚠️ ${reason || 'غادر الطرف الآخر المحادثة.'} اضغط «التالي» للبدء من جديد.`, 'warn');
+      dom.partnerAvatar.textContent = '🔄';
+      dom.partnerTitle.textContent = 'غادر الطرف الآخر — انتقال تلقائي...';
+      dom.partnerSub.textContent = 'جاري البحث تلقائياً عن شريك جديد خلال لحظة';
+      addSystemMessage(`⚠️ ${reason || 'غادر الطرف الآخر المحادثة.'} جاري الانتقال تلقائياً لشخص جديد...`, 'warn');
+
+      clearTimeout(state.autoNextTimer);
+      state.autoNextTimer = setTimeout(() => {
+        if (state.inChatView && !state.isConnectedToPartner && socket) {
+          clearMessagesFromDOM();
+          socket.emit('skip');
+        }
+      }, 1500);
     });
 
     socket.on('reported_success', ({ text } = {}) => {
@@ -447,6 +570,12 @@
       if (typeof cfg.piiShieldDefaultEnabled === 'boolean') {
         dom.strictPrivacyToggle.checked = cfg.piiShieldDefaultEnabled;
       }
+      if (typeof cfg.publicRoomEnabled === 'boolean') {
+        state.publicRoomEnabled = cfg.publicRoomEnabled;
+      }
+      if (typeof cfg.publicRoomCount === 'number' && dom.landingPublicCount) {
+        dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
+      }
 
       if (cfg.maintenanceMode) {
         state.maintenanceMode = true;
@@ -487,15 +616,17 @@
     if (e.key === 'Enter' || e.key === ' ') panicExitToHome();
   });
 
-  dom.securityModalBtn.addEventListener('click', () => {
-    dom.securityModal.classList.remove('hidden');
-  });
-  dom.closeSecurityModalBtn.addEventListener('click', () => {
-    dom.securityModal.classList.add('hidden');
-  });
-  dom.securityModal.addEventListener('click', (e) => {
-    if (e.target === dom.securityModal) dom.securityModal.classList.add('hidden');
-  });
+  if (dom.securityModalBtn && dom.securityModal && dom.closeSecurityModalBtn) {
+    dom.securityModalBtn.addEventListener('click', () => {
+      dom.securityModal.classList.remove('hidden');
+    });
+    dom.closeSecurityModalBtn.addEventListener('click', () => {
+      dom.securityModal.classList.add('hidden');
+    });
+    dom.securityModal.addEventListener('click', (e) => {
+      if (e.target === dom.securityModal) dom.securityModal.classList.add('hidden');
+    });
+  }
 
   dom.modeGrid.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -553,10 +684,89 @@
     });
   });
 
+  // دخول الغرفة الجماعية العامة
+  if (dom.joinPublicRoomBtn) {
+    dom.joinPublicRoomBtn.addEventListener('click', () => {
+      if (!socket) {
+        showToast('جاري تجهيز الاتصال الآمن، حاول بعد لحظة...');
+        return;
+      }
+      if (state.maintenanceMode) {
+        showToast(`🚧 ${state.maintenanceMessage || 'المنصة في وضع الصيانة مؤقتاً.'}`);
+        return;
+      }
+      if (!state.publicRoomEnabled) {
+        showToast('الغرفة الجماعية مغلقة مؤقتاً من قِبل الإدارة.');
+        return;
+      }
+      if (state.turnstileSiteKey && !state.turnstileVerified) {
+        showToast('يرجى إكمال التحقق الأمني أولاً.');
+        return;
+      }
+
+      socket.emit(
+        'join_public_room',
+        {
+          country: dom.countrySelect.value,
+          nickname: dom.publicNicknameInput ? dom.publicNicknameInput.value : ''
+        },
+        (res) => {
+          if (!res || !res.ok) {
+            showToast((res && res.error) || 'تعذر دخول الغرفة الجماعية.');
+            return;
+          }
+          state.myPublicSessionId = res.mySessionId;
+          state.inPublicRoom = true;
+          state.inChatView = false;
+          dom.landingView.classList.add('hidden');
+          dom.chatView.classList.add('hidden');
+          dom.publicRoomView.classList.remove('hidden');
+          dom.publicMessagesContainer.replaceChildren();
+          if (dom.publicRoomCount) dom.publicRoomCount.textContent = String(res.count || 1);
+
+          addPublicSystemMessage(`🌐 أهلاً بك (${res.nickname}) في الديوانية العربية العامة! التزم بالاحترام.`, 'success');
+          (res.history || []).forEach((m) => appendPublicMessage(m));
+          dom.publicMessageInput.focus();
+          if (window.ChatAudio) window.ChatAudio.playMatch();
+        }
+      );
+    });
+  }
+
+  if (dom.leavePublicRoomBtn) {
+    dom.leavePublicRoomBtn.addEventListener('click', panicExitToHome);
+  }
+
+  if (dom.switchToRandomBtn) {
+    dom.switchToRandomBtn.addEventListener('click', () => {
+      if (socket) socket.emit('leave_public_room');
+      state.inPublicRoom = false;
+      dom.publicRoomView.classList.add('hidden');
+      dom.startChatBtn.click();
+    });
+  }
+
+  if (dom.publicChatForm) {
+    dom.publicChatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = dom.publicMessageInput.value.trim();
+      if (!raw || !state.inPublicRoom || !socket) return;
+      dom.publicMessageInput.value = '';
+      socket.emit('public_send_message', raw, (ack) => {
+        if (ack && !ack.ok) {
+          addPublicSystemMessage(ack.error || 'تعذر إرسال الرسالة.', 'warn');
+        } else if (ack && ack.warning) {
+          addPublicSystemMessage(ack.warning, 'warn');
+        }
+      });
+    });
+  }
+
   dom.panicExitBtn.addEventListener('click', panicExitToHome);
 
   dom.skipBtn.addEventListener('click', () => {
     if (!socket) return;
+    clearTimeout(state.autoNextTimer);
     clearMessagesFromDOM();
     setChatActive(false);
     socket.emit('skip');
@@ -581,7 +791,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!dom.securityModal.classList.contains('hidden')) {
+    if (dom.securityModal && !dom.securityModal.classList.contains('hidden')) {
       dom.securityModal.classList.add('hidden');
       return;
     }
@@ -589,7 +799,7 @@
       closeReportModal();
       return;
     }
-    if (state.inChatView) {
+    if (state.inChatView || state.inPublicRoom) {
       panicExitToHome();
       showToast('🧹 تم مسح المحادثة والخروج فوراً.');
     }
@@ -612,7 +822,7 @@
 
     socket.emit('send_message', raw, (ack) => {
       if (ack && ack.ok) {
-        addMessageBubble(ack.cleanedText, 'me', ack.time);
+        addMessageBubble(ack.cleanedText, 'me', ack.sentAt ? formatLocalTime(ack.sentAt) : ack.time || formatLocalTime());
       }
     });
   });

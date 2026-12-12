@@ -2,6 +2,8 @@
 
 const crypto = require('crypto');
 const { WOULD_YOU_RATHER, ICEBREAKERS } = require('./prompts');
+const { createChessGame, makeChessMove, buildChessPayload } = require('./chessEngine');
+const { createBasraGame, playBasraCard, buildBasraPayload } = require('./basraEngine');
 
 function randomId() {
   return crypto.randomBytes(6).toString('hex');
@@ -30,6 +32,8 @@ class GameEngine {
         wyr: null,
         ttt: null,
         c4: null,
+        chess: null,
+        basra: null,
         lastWyrIdx: -1,
         lastIceIdx: -1
       };
@@ -375,6 +379,40 @@ class GameEngine {
       rSocketId: g.players.R,
       ySocketId: g.players.Y
     };
+  }
+
+  // --- 6. لعبة الشطرنج الكاملة (Chess 8x8) ---
+  startChess(roomId, whiteSocketId, blackSocketId) {
+    const state = this.getState(roomId);
+    state.chess = createChessGame(whiteSocketId, blackSocketId);
+    return buildChessPayload(state.chess);
+  }
+
+  playChess(roomId, socketId, gameId, move) {
+    const state = this.getState(roomId);
+    if (!state.chess || state.chess.gameId !== gameId) {
+      return { error: 'انتهت لعبة الشطرنج.' };
+    }
+    const res = makeChessMove(state.chess, socketId, move);
+    if (res.error) return res;
+    return { ok: true, payload: buildChessPayload(state.chess) };
+  }
+
+  // --- 7. لعبة الشدّة الثنائية (الباصرة 52 ورقة) ---
+  startBasra(roomId, p1SocketId, p2SocketId) {
+    const state = this.getState(roomId);
+    state.basra = createBasraGame(p1SocketId, p2SocketId);
+    return buildBasraPayload(state.basra);
+  }
+
+  playBasra(roomId, socketId, gameId, cardId) {
+    const state = this.getState(roomId);
+    if (!state.basra || state.basra.gameId !== gameId) {
+      return { error: 'انتهت لعبة الشدّة.' };
+    }
+    const res = playBasraCard(state.basra, socketId, cardId);
+    if (res.error) return res;
+    return { ok: true, payload: buildBasraPayload(state.basra) };
   }
 }
 

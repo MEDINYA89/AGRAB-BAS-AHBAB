@@ -23,7 +23,9 @@
     wyr: '🎲 لو خيروك',
     rps: '✊ حجر ورقة مقص',
     ttt: '❌ إكس أو',
-    c4: '🔴 أربعة في صف'
+    c4: '🔴 أربعة في صف',
+    chess: '♟️ شطرنج',
+    basra: '🃏 شدّة (باصرة)'
   };
 
   const state = {
@@ -82,9 +84,11 @@
     toggleLinks: document.getElementById('toggleLinks'),
     togglePii: document.getElementById('togglePii'),
     toggleAntiClone: document.getElementById('toggleAntiClone'),
+    togglePublicRoom: document.getElementById('togglePublicRoom'),
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
+    clearPublicRoomBtn: document.getElementById('clearPublicRoomBtn'),
 
     addWordForm: document.getElementById('addWordForm'),
     newBadWordInput: document.getElementById('newBadWordInput'),
@@ -325,6 +329,9 @@
     dom.toggleLinks.checked = Boolean(s.linkBlockerEnabled);
     dom.togglePii.checked = Boolean(s.piiShieldDefaultEnabled);
     dom.toggleAntiClone.checked = Boolean(s.antiCloneEnabled);
+    if (dom.togglePublicRoom) {
+      dom.togglePublicRoom.checked = s.publicRoomEnabled !== false;
+    }
     dom.toggleMaintenance.checked = Boolean(s.maintenanceMode);
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
@@ -535,6 +542,20 @@
       dom.toggleAntiClone.checked ? 'تم تفعيل الحماية من السرقة والتقليد 🚫' : 'تم إيقاف حماية التقليد'
     );
   });
+  if (dom.togglePublicRoom) {
+    dom.togglePublicRoom.addEventListener('change', () => {
+      saveSettingsPatch(
+        { publicRoomEnabled: dom.togglePublicRoom.checked },
+        dom.togglePublicRoom.checked ? 'تم تفعيل الغرفة الجماعية العامة 🌐' : 'تم إغلاق الغرفة الجماعية مؤقتاً'
+      );
+    });
+  }
+  if (dom.clearPublicRoomBtn) {
+    dom.clearPublicRoomBtn.addEventListener('click', async () => {
+      const res = await api('/api/admin/public-room/clear', { method: 'POST' });
+      if (res.ok) showToast('تم مسح رسائل الغرفة الجماعية بنجاح 🧹');
+    });
+  }
   dom.toggleMaintenance.addEventListener('change', () => {
     saveSettingsPatch(
       { maintenanceMode: dom.toggleMaintenance.checked },

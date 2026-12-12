@@ -1239,6 +1239,293 @@ select {
   animation: fade-up 0.2s ease;
 }
 
+/* ================= زر البدء + دخول الغرفة الجماعية ================= */
+.cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.public-room-entry {
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(145deg, rgba(34, 211, 238, 0.08), rgba(99, 102, 241, 0.1));
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.public-entry-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.public-entry-top strong {
+  display: block;
+  font-size: 0.9rem;
+  color: #e0f2fe;
+}
+
+.public-entry-top span {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.public-count-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.38);
+  color: #a5f3fc !important;
+  font-weight: 700;
+  font-size: 0.75rem !important;
+}
+
+.public-entry-form {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-public-enter {
+  padding: 0 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  background: linear-gradient(135deg, #0891b2, #4f46e5);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.18s;
+}
+.btn-public-enter:hover {
+  filter: brightness(1.12);
+}
+
+/* رسائل الغرفة الجماعية */
+.pub-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 3px;
+  font-size: 0.74rem;
+  color: #94a3b8;
+}
+
+.pub-nick {
+  font-weight: 800;
+  color: #a5f3fc;
+}
+
+.pub-report-mini {
+  border: none;
+  background: transparent;
+  color: #fda4af;
+  font-size: 0.72rem;
+  cursor: pointer;
+  opacity: 0.72;
+  padding: 0 4px;
+}
+.pub-report-mini:hover {
+  opacity: 1;
+}
+
+/* ================= بطاقة الألعاب الواسعة (شطرنج + شدة) ================= */
+.game-card-wide {
+  max-width: 500px;
+}
+
+.chess-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.chess-resign-btn {
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chess-resign-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.chess-captured {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.chess-board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  width: 100%;
+  max-width: 352px;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 2px solid rgba(34, 211, 238, 0.35);
+  direction: ltr;
+}
+
+.chess-sq {
+  position: relative;
+  border: none;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: clamp(1.25rem, 4vw, 1.7rem);
+  line-height: 1;
+}
+
+.chess-sq:disabled {
+  cursor: default;
+}
+
+.sq-light { background: #cbd5e1; }
+.sq-dark { background: #334155; }
+.sq-last { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.75); }
+.sq-selected { background: #0284c7 !important; }
+.sq-check { background: #e11d48 !important; }
+
+.sq-legal::after {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(34, 211, 238, 0.85);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.9);
+}
+
+.sq-capture {
+  box-shadow: inset 0 0 0 3px #f43f5e;
+}
+
+.chess-piece {
+  user-select: none;
+}
+
+.piece-w {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.piece-b {
+  color: #090d18;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.45);
+}
+
+/* لعبة الشدّة (الباصرة) */
+.basra-scorebar {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.basra-opp-row,
+.basra-hand {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  direction: ltr;
+}
+
+.basra-table {
+  min-height: 88px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: radial-gradient(circle at center, rgba(6, 95, 70, 0.68), rgba(6, 78, 59, 0.85));
+  border: 2px solid rgba(52, 211, 153, 0.35);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  direction: ltr;
+}
+
+.basra-event {
+  font-size: 0.76rem;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.basra-hand-label {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+
+.basra-muted {
+  font-size: 0.76rem;
+  color: #a7f3d0;
+}
+
+.play-card {
+  width: 52px;
+  height: 74px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-weight: 900;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.card-red { color: #dc2626; }
+.card-black { color: #0f172a; }
+
+.card-rank { font-size: 1rem; line-height: 1; }
+.card-suit { font-size: 1.25rem; line-height: 1; }
+
+.card-back {
+  width: 40px;
+  height: 56px;
+  background: linear-gradient(135deg, #312e81, #701a75);
+  border: 1px solid rgba(192, 132, 252, 0.5);
+  color: #e9d5ff;
+  font-size: 1.25rem;
+}
+
+.card-playable {
+  cursor: pointer;
+}
+
+.card-playable:hover:not(:disabled) {
+  transform: translateY(-6px);
+  box-shadow: 0 10px 20px rgba(34, 211, 238, 0.45);
+  border-color: var(--cyan);
+}
+
+.card-playable:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* تذييل الحقوق والمطور */
 .site-footer {
   position: relative;

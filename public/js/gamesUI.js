@@ -34,6 +34,10 @@
         this.renderTicTacToe(payload);
       } else if (payload.type === 'c4') {
         this.renderConnectFour(payload);
+      } else if (payload.type === 'chess') {
+        this.renderChess(payload);
+      } else if (payload.type === 'basra') {
+        this.renderBasra(payload);
       }
 
       if (window.ChatAudio) window.ChatAudio.playGameMove();
@@ -55,6 +59,10 @@
         this.updateTicTacToe(payload);
       } else if (payload.type === 'c4') {
         this.updateConnectFour(payload);
+      } else if (payload.type === 'chess') {
+        this.updateChess(payload);
+      } else if (payload.type === 'basra') {
+        this.updateBasra(payload);
       }
 
       this.onScroll();
@@ -307,6 +315,274 @@
       const ref = this.cardsByGameId.get(gameId);
       if (ref && ref.status) {
         ref.status.textContent = text;
+      }
+    }
+
+    // --- 6. لعبة الشطرنج الكاملة (Chess 8x8) ---
+    renderChess(data) {
+      const CHESS_SYMBOLS = {
+        wK: '♔', wQ: '♕', wR: '♖', wB: '♗', wN: '♘', wP: '♙',
+        bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
+      };
+      const colorText = data.yourColor === 'w' ? 'الأبيض ♔' : 'الأسود ♚';
+      const card = el('div', 'game-card game-card-wide');
+
+      const headerRow = el('div', 'chess-head-row');
+      headerRow.appendChild(el('div', 'game-card-title', `♟️ شطرنج (لونك: ${colorText})`));
+      const resignBtn = el('button', 'chess-resign-btn', '🏳️ استسلام');
+      resignBtn.type = 'button';
+      resignBtn.addEventListener('click', () => {
+        this.onMove({ type: 'chess', gameId: data.gameId, move: { resign: true } });
+      });
+      headerRow.appendChild(resignBtn);
+
+      const capturedBar = el('div', 'chess-captured');
+      const boardEl = el('div', 'chess-board');
+      const status = el('div', 'game-status', '');
+
+      card.appendChild(headerRow);
+      card.appendChild(capturedBar);
+      card.appendChild(boardEl);
+      card.appendChild(status);
+
+      this.cardsByGameId.set(data.gameId, {
+        card,
+        boardEl,
+        capturedBar,
+        status,
+        resignBtn,
+        symbols: CHESS_SYMBOLS,
+        selected: null,
+        lastData: data
+      });
+      this.container.appendChild(card);
+      this.updateChess(data);
+    }
+
+    updateChess(data) {
+      const ref = this.cardsByGameId.get(data.gameId);
+      if (!ref) return;
+      ref.lastData = data;
+      ref.selected = null;
+
+      this.drawChessBoard(ref);
+
+      const myCap = (data.captured[data.yourColor] || []).map((p) => ref.symbols[p] || '').join(' ');
+      const oppColor = data.yourColor === 'w' ? 'b' : 'w';
+      const oppCap = (data.captured[oppColor] || []).map((p) => ref.symbols[p] || '').join(' ');
+      ref.capturedBar.textContent = `أسرى قطَعك: ${myCap || '—'}  |  أسرى الخصم: ${oppCap || '—'}`;
+      ref.resignBtn.disabled = Boolean(data.finished);
+
+      if (data.finished) {
+        if (data.winner === 'DRAW') {
+          ref.status.className = 'game-status';
+          ref.status.textContent = '🤝 انتهت المباراة بالتعادل (Stalemate)!';
+        } else if (data.winner === data.yourColor) {
+          ref.status.className = 'game-status win';
+          ref.status.textContent =
+            data.winReason === 'resign'
+              ? '🏆 فزت بالمباراة! استسلم الطرف الآخر.'
+              : '👑 كش مات! أنت الفائز في الشطرنج!';
+          if (window.ChatAudio) window.ChatAudio.playWin();
+        } else {
+          ref.status.className = 'game-status lose';
+          ref.status.textContent =
+            data.winReason === 'resign'
+              ? '🏳️ انتهت المباراة باستسلامك.'
+              : '😅 كش مات! فاز الطرف الآخر.';
+        }
+      } else {
+        ref.status.className = 'game-status';
+        const checkNote = data.inCheck === data.yourColor
+          ? ' — ⚠️ كش ملك!'
+          : data.inCheck
+            ? ' — 🔥 كش على الخصم!'
+            : '';
+        ref.status.textContent =
+          (data.isYourTurn ? '🎯 دورك الآن — اختر قطعة لتحريكها' : '⏳ بانتظار حركة الطرف الآخر...') +
+          checkNote;
+        if (window.ChatAudio) window.ChatAudio.playGameMove();
+      }
+    }
+
+    drawChessBoard(ref) {
+      const data = ref.lastData;
+      ref.boardEl.replaceChildren();
+
+      const rows = data.yourColor === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+      const cols = data.yourColor === 'w' ? [0, 1, 2, 3, 4, 5, 6, 7] : [7, 6, 5, 4, 3, 2, 1, 0];
+
+      const legalTargets = new Set();
+      if (ref.selected) {
+        const key = `${ref.selected[0]},${ref.selected[1]}`;
+        (data.legalMoves[key] || []).forEach(([tr, tc]) => legalTargets.add(`${tr},${tc}`));
+      }
+
+      const lastFrom = data.lastMove ? `${data.lastMove.from[0]},${data.lastMove.from[1]}` : '';
+      const lastTo = data.lastMove ? `${data.lastMove.to[0]},${data.lastMove.to[1]}` : '';
+
+      for (const r of rows) {
+        for (const c of cols) {
+          const piece = data.board[r][c];
+          const sqKey = `${r},${c}`;
+          const isLight = (r + c) % 2 === 0;
+          const cell = el('button', `chess-sq ${isLight ? 'sq-light' : 'sq-dark'}`);
+          cell.type = 'button';
+
+          if (sqKey === lastFrom || sqKey === lastTo) cell.classList.add('sq-last');
+          if (ref.selected && ref.selected[0] === r && ref.selected[1] === c) {
+            cell.classList.add('sq-selected');
+          }
+          if (legalTargets.has(sqKey)) {
+            cell.classList.add(piece ? 'sq-capture' : 'sq-legal');
+          }
+          if (piece && piece[1] === 'K' && data.inCheck === piece[0]) {
+            cell.classList.add('sq-check');
+          }
+
+          if (piece) {
+            const pSpan = el(
+              'span',
+              `chess-piece ${piece[0] === 'w' ? 'piece-w' : 'piece-b'}`,
+              ref.symbols[piece] || ''
+            );
+            cell.appendChild(pSpan);
+          }
+
+          cell.disabled = Boolean(data.finished) || !data.isYourTurn;
+          cell.addEventListener('click', () => {
+            if (data.finished || !data.isYourTurn) return;
+
+            if (ref.selected && legalTargets.has(sqKey)) {
+              const from = ref.selected;
+              ref.selected = null;
+              this.onMove({
+                type: 'chess',
+                gameId: data.gameId,
+                move: { from, to: [r, c] }
+              });
+              return;
+            }
+
+            if (piece && piece[0] === data.yourColor && data.legalMoves[sqKey]) {
+              ref.selected = [r, c];
+              this.drawChessBoard(ref);
+            } else {
+              ref.selected = null;
+              this.drawChessBoard(ref);
+            }
+          });
+
+          ref.boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    // --- 7. لعبة الشدّة الثنائية (الباصرة 52 ورقة) ---
+    renderBasra(data) {
+      const card = el('div', 'game-card game-card-wide basra-card');
+      card.appendChild(el('div', 'game-card-title', '🃏 شدّة ثنائية — لعبة الباصرة (52 ورقة)'));
+
+      const scoreBar = el('div', 'basra-scorebar');
+      const oppRow = el('div', 'basra-opp-row');
+      const tableFelt = el('div', 'basra-table');
+      const eventLine = el('div', 'basra-event');
+      const handLabel = el('div', 'basra-hand-label', 'أوراقك (اضغط على الورقة للعبها):');
+      const handRow = el('div', 'basra-hand');
+      const status = el('div', 'game-status', '');
+
+      card.appendChild(scoreBar);
+      card.appendChild(oppRow);
+      card.appendChild(tableFelt);
+      card.appendChild(eventLine);
+      card.appendChild(handLabel);
+      card.appendChild(handRow);
+      card.appendChild(status);
+
+      this.cardsByGameId.set(data.gameId, {
+        card,
+        scoreBar,
+        oppRow,
+        tableFelt,
+        eventLine,
+        handRow,
+        status
+      });
+      this.container.appendChild(card);
+      this.updateBasra(data);
+    }
+
+    createPlayingCardEl(cardObj, clickable, onClick) {
+      const btn = el(
+        clickable ? 'button' : 'div',
+        `play-card ${cardObj.red ? 'card-red' : 'card-black'}${clickable ? ' card-playable' : ''}`
+      );
+      if (clickable) {
+        btn.type = 'button';
+        btn.addEventListener('click', onClick);
+      }
+      btn.appendChild(el('span', 'card-rank', cardObj.rank));
+      btn.appendChild(el('span', 'card-suit', cardObj.suit));
+      return btn;
+    }
+
+    updateBasra(data) {
+      const ref = this.cardsByGameId.get(data.gameId);
+      if (!ref) return;
+
+      ref.scoreBar.textContent =
+        `أنت: ${data.yourCaptured} ورقة (${data.yourBasras} باصرة)  •  الغريب: ${data.partnerCaptured} ورقة (${data.partnerBasras} باصرة)  •  الكومة: ${data.deckRemaining}`;
+
+      // أوراق الخصم المقلوبة
+      ref.oppRow.replaceChildren();
+      for (let i = 0; i < (data.partnerHandCount || 0); i += 1) {
+        ref.oppRow.appendChild(el('div', 'play-card card-back', '🂠'));
+      }
+      if (!data.partnerHandCount && !data.finished) {
+        ref.oppRow.appendChild(el('span', 'basra-muted', 'لا توجد أوراق متبقية في يد الغريب هذه الجولة'));
+      }
+
+      // أوراق الطاولة
+      ref.tableFelt.replaceChildren();
+      if (data.table && data.table.length > 0) {
+        data.table.forEach((c) => {
+          ref.tableFelt.appendChild(this.createPlayingCardEl(c, false));
+        });
+      } else {
+        ref.tableFelt.appendChild(el('span', 'basra-muted', 'الطاولة فارغة الآن ✨'));
+      }
+
+      ref.eventLine.textContent = data.lastEventText || '';
+
+      // أوراق يدك السرية
+      ref.handRow.replaceChildren();
+      (data.yourHand || []).forEach((c) => {
+        const cardBtn = this.createPlayingCardEl(c, true, () => {
+          if (!data.isYourTurn || data.finished) return;
+          this.onMove({ type: 'basra', gameId: data.gameId, move: c.id });
+        });
+        cardBtn.disabled = !data.isYourTurn || Boolean(data.finished);
+        ref.handRow.appendChild(cardBtn);
+      });
+
+      if (data.finished) {
+        if (data.winner === 'DRAW') {
+          ref.status.className = 'game-status';
+          ref.status.textContent = `🤝 تعادل في الباصرة! نتيجتك: ${data.yourScore} | الغريب: ${data.partnerScore}`;
+        } else if (data.winner === data.yourSide) {
+          ref.status.className = 'game-status win';
+          ref.status.textContent = `🏆 مبروك الفوز بالشدّة! نتيجتك: ${data.yourScore} نقطة | الغريب: ${data.partnerScore} نقطة`;
+          if (window.ChatAudio) window.ChatAudio.playWin();
+        } else {
+          ref.status.className = 'game-status lose';
+          ref.status.textContent = `😅 فاز الغريب بالشدّة! نتيجتك: ${data.yourScore} | الغريب: ${data.partnerScore}`;
+        }
+      } else {
+        ref.status.className = 'game-status';
+        ref.status.textContent = data.isYourTurn
+          ? '🎯 دورك الآن — اختر ورقة من يدك للعبها'
+          : '⏳ بانتظار ورقة الطرف الآخر...';
+        if (window.ChatAudio) window.ChatAudio.playGameMove();
       }
     }
   }

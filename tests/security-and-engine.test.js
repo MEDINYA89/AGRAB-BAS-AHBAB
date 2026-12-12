@@ -292,4 +292,29 @@ test('GameEngine validates Tic-Tac-Toe, Connect Four, RPS, and Would You Rather 
   assert.equal(m2.resolved, true);
   assert.equal(m2.forMe.status, 'lose');
   assert.equal(m2.forPartner.status, 'win');
+
+  // Chess test (Scholar's opening legal move + turn enforcement + resign)
+  const chessStart = ge.startChess(room, 'p1', 'p2');
+  const chId = chessStart.forW.gameId;
+  assert.equal(ge.playChess(room, 'p2', chId, { from: [1, 4], to: [3, 4] }).error, 'ليس دورك الآن!');
+  const chMove1 = ge.playChess(room, 'p1', chId, { from: [6, 4], to: [4, 4] });
+  assert.equal(chMove1.ok, true);
+  assert.equal(chMove1.payload.forB.isYourTurn, true);
+  assert.equal(chMove1.payload.forB.board[4][4], 'wP');
+  const chResign = ge.playChess(room, 'p2', chId, { resign: true });
+  assert.equal(chResign.ok, true);
+  assert.equal(chResign.payload.forW.winner, 'w');
+
+  // Basra Shadda (52-card) test
+  const basraStart = ge.startBasra(room, 'p1', 'p2');
+  const bId = basraStart.forP1.gameId;
+  assert.equal(basraStart.forP1.yourHand.length, 4);
+  assert.equal(basraStart.forP2.yourHand.length, 4);
+  assert.equal(basraStart.forP1.table.length, 4);
+  assert.equal(basraStart.forP1.deckRemaining, 40);
+  const firstCardId = basraStart.forP1.yourHand[0].id;
+  const bMove1 = ge.playBasra(room, 'p1', bId, firstCardId);
+  assert.equal(bMove1.ok, true);
+  assert.equal(bMove1.payload.forP1.yourHand.length, 3);
+  assert.equal(bMove1.payload.forP2.isYourTurn, true);
 });

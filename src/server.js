@@ -60,6 +60,12 @@ function createAppServer() {
   const analytics = new AnalyticsStore();
   // تتبع آخر نشاط لكل غرفة نشطة لإنهاء الغرف الخاملة تلقائياً (AFK Auto-Cleanup)
   const roomActivity = new Map(); // roomId -> { lastActivityAt, warned, socketA, socketB }
+  // الغرفة الجماعية العامة (مؤقتة بالكامل في الذاكرة RAM فقط — آخر 30 رسالة ولا تُخزن أبداً)
+  const PUBLIC_ROOM_ID = 'public_diwaniya_global';
+  const publicRoomMembers = new Map(); // socketId -> { sessionId, nickname, country, ipHash }
+  const publicSessionToSocket = new Map(); // ephemeral sessionId -> { socketId, ipHash }
+  let publicRoomHistory = []; // آخر 30 رسالة مؤقتة في الذاكرة فقط
+  const MAX_PUBLIC_HISTORY = 30;
 
   // محددات معدل طلبات HTTP لحماية المشروع بالكامل من الإغراق والسبام
   const globalHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 140 });
@@ -159,7 +165,9 @@ function createAppServer() {
       clientToken,
       maintenanceMode: analytics.settings.maintenanceMode,
       maintenanceMessage: analytics.settings.maintenanceMessage,
-      piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled
+      piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
+      publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
+      publicRoomCount: publicRoomMembers.size
     });
   });
 
@@ -296,6 +304,7 @@ function createAppServer() {
       live: {
         online: io.engine.clientsCount,
         activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
+        publicRoomUsers: publicRoomMembers.size,
         waitingQueue: matchmaker.getQueueLength(),
         activeBans: rateLimiter.listActiveBans().length,
         uptimeSec: Math.floor(process.uptime())
@@ -319,9 +328,18 @@ function createAppServer() {
     io.emit('platform_policy_update', {
       maintenanceMode: updated.maintenanceMode,
       maintenanceMessage: updated.maintenanceMessage,
-      piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled
+      piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled,
+      publicRoomEnabled: updated.publicRoomEnabled !== false
     });
     res.json({ ok: true, settings: updated });
+  });
+
+  app.post('/api/admin/public-room/clear', requireAdmin, (_req, res) => {
+    publicRoomHistory = [];
+    io.to(PUBLIC_ROOM_ID).emit('public_room_cleared', {
+      text: '🧹 قامت الإدارة بمسح سجل رسائل الغرفة الجماعية.'
+    });
+    res.json({ ok: true });
   });
 
   app.post('/api/admin/bans/unban', requireAdmin, (req, res) => {
@@ -389,8 +407,40 @@ function createAppServer() {
     io.emit('platform_stats', {
       online: io.engine.clientsCount,
       waiting: matchmaker.getQueueLength(),
-      activeRooms: Math.floor(matchmaker.activeRooms.size / 2)
+      activeRooms: Math.floor(matchmaker.activeRooms.size / 2),
+      publicRoomCount: publicRoomMembers.size
     });
+  }
+
+  function leavePublicRoom(socket) {
+    const member = publicRoomMembers.get(socket.id);
+    if (!member) return;
+    socket.leave(PUBLIC_ROOM_ID);
+    publicRoomMembers.delete(socket.id);
+    publicSessionToSocket.delete(member.sessionId);
+    io.to(PUBLIC_ROOM_ID).emit('public_room_stats', { count: publicRoomMembers.size });
+    broadcastStats();
+  }
+
+  function sanitizeGuestNickname(raw, fallbackSeed) {
+    const base = String(raw || '')
+      .trim()
+      .replace(/[^\u0600-\u06FFa-zA-Z0-9_\s-]/g, '')
+      .replace(/\s+/g, ' ')
+      .slice(0, 18);
+    if (base.length >= 2) {
+      const check = inspectAndSanitizeMessage(base, {
+        strictPrivacy: true,
+        profanityFilter: true,
+        blockLinks: true,
+        customBannedWords: analytics.settings.customBannedWords
+      });
+      if (check.allowed && !check.piiRedacted) {
+        return check.cleanedText;
+      }
+    }
+    const suffix = String(fallbackSeed || Math.floor(100 + Math.random() * 899)).slice(0, 4);
+    return `غريب_${suffix}`;
   }
 
   function emitMatchResult(match) {
@@ -587,6 +637,7 @@ function createAppServer() {
       }
 
       disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
 
       const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
       const matchScope = payload.matchScope === 'same_country' ? 'same_country' : 'all';
@@ -628,6 +679,7 @@ function createAppServer() {
 
     socket.on('cancel_search', () => {
       disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
     });
 
     socket.on('send_message', (rawText, ack) => {
@@ -673,14 +725,11 @@ function createAppServer() {
       analytics.recordMessage();
       touchRoomActivity(roomInfo.roomId);
 
-      const timestamp = new Date().toLocaleTimeString('ar-EG', {
-        hour: '2-digit',
-        minute: '2-digit'
-      });
+      const sentAt = Date.now();
 
       socket.to(roomInfo.roomId).emit('receive_message', {
         text: check.cleanedText,
-        time: timestamp
+        sentAt
       });
 
       if (check.warnings && check.warnings.length > 0) {
@@ -693,7 +742,7 @@ function createAppServer() {
       return done({
         ok: true,
         cleanedText: check.cleanedText,
-        time: timestamp
+        sentAt
       });
     });
 
@@ -766,7 +815,7 @@ function createAppServer() {
       });
     });
 
-    // الألعاب الخمسة
+    // الألعاب السبعة (بما فيها الشطرنج والشدّة الثنائية)
     socket.on('game_start', (gameType) => {
       const rate = rateLimiter.checkActionRate(socket.id);
       if (!rate.allowed) {
@@ -777,7 +826,7 @@ function createAppServer() {
       if (!roomInfo) return;
       touchRoomActivity(roomInfo.roomId);
 
-      if (['icebreaker', 'wyr', 'rps', 'ttt', 'c4'].includes(gameType)) {
+      if (['icebreaker', 'wyr', 'rps', 'ttt', 'c4', 'chess', 'basra'].includes(gameType)) {
         analytics.recordGame(gameType);
       }
 
@@ -798,6 +847,14 @@ function createAppServer() {
         const payload = gameEngine.startConnectFour(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
         io.to(payload.rSocketId).emit('game_event', payload.forR);
         io.to(payload.ySocketId).emit('game_event', payload.forY);
+      } else if (gameType === 'chess') {
+        const payload = gameEngine.startChess(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
+        io.to(payload.wSocketId).emit('game_event', payload.forW);
+        io.to(payload.bSocketId).emit('game_event', payload.forB);
+      } else if (gameType === 'basra') {
+        const payload = gameEngine.startBasra(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
+        io.to(payload.p1SocketId).emit('game_event', payload.forP1);
+        io.to(payload.p2SocketId).emit('game_event', payload.forP2);
       }
     });
 
@@ -861,11 +918,176 @@ function createAppServer() {
         const p = res.payload;
         io.to(p.rSocketId).emit('game_update', p.forR);
         io.to(p.ySocketId).emit('game_update', p.forY);
+      } else if (type === 'chess') {
+        const res = gameEngine.playChess(roomInfo.roomId, socket.id, gameId, move);
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        const p = res.payload;
+        io.to(p.wSocketId).emit('game_update', p.forW);
+        io.to(p.bSocketId).emit('game_update', p.forB);
+      } else if (type === 'basra') {
+        const res = gameEngine.playBasra(roomInfo.roomId, socket.id, gameId, move);
+        if (res.error) return socket.emit('system_notice', { level: 'warn', text: res.error });
+        const p = res.payload;
+        io.to(p.p1SocketId).emit('game_update', p.forP1);
+        io.to(p.p2SocketId).emit('game_update', p.forP2);
       }
+    });
+
+    // =========================================================================
+    // الغرفة الجماعية العامة (الديوانية العربية — مؤقتة في الذاكرة وبنفس منظومة الحماية)
+    // =========================================================================
+    socket.on('join_public_room', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode) {
+        return done({ ok: false, error: `🚧 ${analytics.settings.maintenanceMessage}` });
+      }
+      if (analytics.settings.publicRoomEnabled === false) {
+        return done({ ok: false, error: 'الغرفة الجماعية مغلقة مؤقتاً من قِبل الإدارة.' });
+      }
+      if (!socket.data.verifiedHuman) {
+        return done({ ok: false, error: 'يرجى إكمال التحقق الأمني أولاً.' });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, error: 'جلستك مقيدة مؤقتاً بسبب بلاغات متكررة.' });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+
+      const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      const seed = socket.data.sessionId.replace(/\D/g, '').slice(0, 4) || String(Math.floor(100 + Math.random() * 899));
+      const nickname = sanitizeGuestNickname(payload.nickname, seed);
+
+      const member = {
+        sessionId: socket.data.sessionId,
+        nickname,
+        country,
+        ipHash: socket.data.ipHash
+      };
+      publicRoomMembers.set(socket.id, member);
+      publicSessionToSocket.set(member.sessionId, { socketId: socket.id, ipHash: socket.data.ipHash });
+      socket.join(PUBLIC_ROOM_ID);
+
+      io.to(PUBLIC_ROOM_ID).emit('public_room_stats', { count: publicRoomMembers.size });
+      broadcastStats();
+
+      return done({
+        ok: true,
+        mySessionId: member.sessionId,
+        nickname: member.nickname,
+        country: member.country,
+        count: publicRoomMembers.size,
+        history: publicRoomHistory
+      });
+    });
+
+    socket.on('leave_public_room', () => {
+      leavePublicRoom(socket);
+    });
+
+    socket.on('public_send_message', (rawText, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const member = publicRoomMembers.get(socket.id);
+      if (!member) {
+        return done({ ok: false, error: 'أنت لست داخل الغرفة الجماعية.' });
+      }
+      if (analytics.settings.publicRoomEnabled === false) {
+        return done({ ok: false, error: 'الغرفة الجماعية مغلقة مؤقتاً.' });
+      }
+
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) {
+        return done({ ok: false, error: rate.reason });
+      }
+
+      const check = inspectAndSanitizeMessage(rawText, {
+        strictPrivacy: analytics.settings.piiShieldDefaultEnabled,
+        profanityFilter: analytics.settings.profanityFilterEnabled,
+        blockLinks: analytics.settings.linkBlockerEnabled,
+        customBannedWords: analytics.settings.customBannedWords
+      });
+
+      if (!check.allowed) {
+        if (check.violationType === 'profanity_blocked' || check.violationType === 'link_blocked') {
+          analytics.recordIncident(check.violationType, {
+            ipHash: socket.data.ipHash,
+            country: member.country.code,
+            note: `الغرفة الجماعية: ${check.violationType === 'link_blocked' ? 'حجب رابط' : 'حجب كلمة مسيئة'}`
+          });
+        }
+        return done({ ok: false, error: check.blockedReason });
+      }
+
+      if (check.piiRedacted) {
+        analytics.recordIncident('pii_redacted', {
+          ipHash: socket.data.ipHash,
+          country: member.country.code,
+          note: 'الغرفة الجماعية: إخفاء بيانات شخصية'
+        });
+      }
+
+      analytics.recordMessage();
+
+      const msg = {
+        id: `pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        senderSessionId: member.sessionId,
+        nickname: member.nickname,
+        country: member.country,
+        text: check.cleanedText,
+        sentAt: Date.now()
+      };
+
+      publicRoomHistory.push(msg);
+      if (publicRoomHistory.length > MAX_PUBLIC_HISTORY) {
+        publicRoomHistory.shift();
+      }
+
+      io.to(PUBLIC_ROOM_ID).emit('public_receive_message', msg);
+
+      return done({
+        ok: true,
+        warning: check.warnings && check.warnings.length > 0 ? `🛡️ ${check.warnings.join(' ')}` : null
+      });
+    });
+
+    socket.on('public_report_user', (targetSessionId, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const member = publicRoomMembers.get(socket.id);
+      if (!member || !targetSessionId || targetSessionId === member.sessionId) {
+        return done({ ok: false, error: 'لا يمكن الإبلاغ عن هذه الرسالة.' });
+      }
+      const target = publicSessionToSocket.get(String(targetSessionId));
+      if (!target) {
+        return done({ ok: true, text: 'تم تسجيل البلاغ.' });
+      }
+
+      const outcome = rateLimiter.recordReport(socket.data.ipHash, target.ipHash);
+      analytics.recordIncident('report', {
+        ipHash: target.ipHash,
+        country: member.country.code,
+        note: outcome.bannedNow
+          ? 'الغرفة الجماعية: بلاغ أدى لحظر مؤقت تلقائي'
+          : 'بلاغ على مشارك في الغرفة الجماعية'
+      });
+
+      if (outcome.bannedNow) {
+        const targetSock = io.sockets.sockets.get(target.socketId);
+        if (targetSock) {
+          leavePublicRoom(targetSock);
+          targetSock.emit('system_notice', {
+            level: 'error',
+            text: 'تم تقييد جلستك مؤقتاً بسبب بلاغات متكررة في الغرفة الجماعية.'
+          });
+          targetSock.disconnect(true);
+        }
+      }
+
+      return done({ ok: true, text: '🚫 تم تسجيل البلاغ ضد هذا المشارك بنجاح.' });
     });
 
     socket.on('disconnect', () => {
       disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
       rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
       broadcastStats();
     });
