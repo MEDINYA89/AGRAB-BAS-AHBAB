@@ -583,6 +583,18 @@ function createAppServer() {
         diwaniyaCounts: getDiwaniyaCounts(),
         diwaniyaStoredMsgs: Array.from(diwaniyaHistories.values()).reduce((s, arr) => s + arr.length, 0),
         waitingQueue: matchmaker.getQueueLength(),
+        activeCardTables: cardArena.tables.size,
+        cardWaitingQueue: cardArena.getQueueCounts().waitingTotal,
+        activeCardTablesList: Array.from(cardArena.tables.values()).map((tbl) => ({
+          tableId: tbl.tableId,
+          gameType: tbl.gameType,
+          maxPlayers: tbl.maxPlayers,
+          status: tbl.status,
+          inviteCode: tbl.inviteCode || null,
+          playersCount: tbl.players.length,
+          playersSummary: tbl.players.map((p) => `${(p.country && p.country.flag) || '🌍'} ${p.displayName}`).join(' • '),
+          durationSec: Math.max(0, Math.floor((Date.now() - tbl.createdAt) / 1000))
+        })),
         activeBans: rateLimiter.listActiveBans().length,
         memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
         uptimeSec: Math.floor(process.uptime())
@@ -611,9 +623,31 @@ function createAppServer() {
       appUpdate: getAppUpdatePayload(),
       piiShieldDefaultEnabled: updated.piiShieldDefaultEnabled,
       publicRoomEnabled: updated.publicRoomEnabled !== false,
-      mediaSharingEnabled: updated.mediaSharingEnabled !== false
+      mediaSharingEnabled: updated.mediaSharingEnabled !== false,
+      shaddaArenaEnabled: updated.shaddaArenaEnabled !== false,
+      mutualFriendsEnabled: updated.mutualFriendsEnabled !== false
     });
+    broadcastStats();
     res.json({ ok: true, settings: updated });
+  });
+
+  app.post('/api/admin/card-tables/close', requireAdmin, (req, res) => {
+    const tableId = String((req.body && req.body.tableId) || '').trim();
+    const tbl = cardArena.tables.get(tableId);
+    if (!tbl) return res.json({ ok: true, closed: false });
+    const sids = tbl.players.map((p) => p.socketId);
+    if (tbl.inviteCode) cardArena.tablesByCode.delete(tbl.inviteCode);
+    for (const sid of sids) {
+      cardArena.socketToTable.delete(sid);
+      const s = io.sockets.sockets.get(sid);
+      if (s) {
+        s.emit('card_opponent_left');
+        s.emit('system_notice', { level: 'warn', text: 'تم إنهاء طاولة الشدّة من قِبل الإدارة.' });
+      }
+    }
+    cardArena.tables.delete(tableId);
+    broadcastStats();
+    return res.json({ ok: true, closed: true });
   });
 
   app.post('/api/admin/public-room/clear', requireAdmin, (req, res) => {
@@ -1032,6 +1066,9 @@ function createAppServer() {
 
     socket.on('mutual_connect_request', (ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.mutualFriendsEnabled === false) {
+        return done({ ok: false, errorEn: 'Mutual friends feature is temporarily paused by admin.', errorAr: 'ميزة التوافق والأصدقاء متوقفة مؤقتاً من قِبل الإدارة.' });
+      }
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) {
         return done({ ok: false, errorEn: 'Not in an active chat.', errorAr: 'لست في محادثة نشطة حالياً.' });
@@ -1173,6 +1210,9 @@ function createAppServer() {
       if (analytics.settings.maintenanceMode) {
         return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
       }
+      if (analytics.settings.shaddaArenaEnabled === false) {
+        return done({ ok: false, errorEn: 'Shadda section is temporarily paused by admin.', errorAr: 'قسم الشدّة متوقف مؤقتاً من قِبل الإدارة.' });
+      }
       const ban = rateLimiter.isBanned(socket.data.ipHash);
       if (ban.banned) {
         return done({ ok: false, errorEn: 'Session temporarily restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
@@ -1188,7 +1228,7 @@ function createAppServer() {
       if (!res.ok) return done(res);
 
       if (res.matched) {
-        analytics.recordGame(gameType === 'basra' ? 'basra' : 'chess');
+        analytics.recordGame(gameType);
         analytics.recordMatch();
         emitCardTableState(res.table, 'card_match_started');
       }
@@ -1207,6 +1247,9 @@ function createAppServer() {
       const done = typeof ack === 'function' ? ack : () => {};
       if (analytics.settings.maintenanceMode) {
         return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
+      }
+      if (analytics.settings.shaddaArenaEnabled === false) {
+        return done({ ok: false, errorEn: 'Shadda section is temporarily paused by admin.', errorAr: 'قسم الشدّة متوقف مؤقتاً من قِبل الإدارة.' });
       }
       const ban = rateLimiter.isBanned(socket.data.ipHash);
       if (ban.banned) {
@@ -1248,7 +1291,7 @@ function createAppServer() {
       if (!res.ok) return done(res);
 
       if (res.started) {
-        analytics.recordGame(res.table.gameType === 'basra' ? 'basra' : 'chess');
+        analytics.recordGame(res.table.gameType);
         analytics.recordMatch();
         emitCardTableState(res.table, 'card_match_started');
       } else {
@@ -1319,6 +1362,9 @@ function createAppServer() {
     // توافق الطرفين داخل طاولة الشدّة للعودة للعب معاً لاحقاً
     socket.on('card_mutual_connect', (ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.mutualFriendsEnabled === false) {
+        return done({ ok: false, errorEn: 'Mutual friends feature is temporarily paused.', errorAr: 'ميزة التوافق والأصدقاء متوقفة مؤقتاً من قِبل الإدارة.' });
+      }
       const table = cardArena.getTableForSocket(socket.id);
       if (!table || table.status !== 'playing') return done({ ok: false, errorEn: 'Not at an active table.', errorAr: 'لست على طاولة نشطة.' });
       const myIdx = table.players.findIndex((p) => p.socketId === socket.id);

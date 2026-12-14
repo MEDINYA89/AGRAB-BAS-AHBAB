@@ -19,13 +19,15 @@
   };
 
   const GAME_LABELS = {
-    icebreaker: '💡 سؤال كسر جليد',
-    wyr: '🎲 لو خيروك',
-    rps: '✊ حجر ورقة مقص',
+    latsh: '♠️ لطش / حكم (شدّة)',
+    pinakol: '♦️ بناكل / هاند (شدّة)',
+    basra: '🃏 باصرة (شدّة)',
+    chess: '♟️ شطرنج',
     ttt: '❌ إكس أو',
     c4: '🔴 أربعة في صف',
-    chess: '♟️ شطرنج',
-    basra: '🃏 شدّة (باصرة)'
+    rps: '✊ حجر ورقة مقص',
+    wyr: '🎲 لو خيروك',
+    icebreaker: '💡 سؤال كسر جليد'
   };
 
   const state = {
@@ -63,10 +65,12 @@
     apkOnlineBadge: document.getElementById('apkOnlineBadge'),
     liveRooms: document.getElementById('liveRooms'),
     livePublicUsers: document.getElementById('livePublicUsers'),
-    liveQueue: document.getElementById('liveQueue'),
+    liveCardTables: document.getElementById('liveCardTables'),
+    liveQueueSub: document.getElementById('liveQueueSub'),
     liveBans: document.getElementById('liveBans'),
     liveMemory: document.getElementById('liveMemory'),
     activeRoomsList: document.getElementById('activeRoomsList'),
+    activeCardTablesList: document.getElementById('activeCardTablesList'),
 
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
@@ -92,9 +96,13 @@
     toggleAntiClone: document.getElementById('toggleAntiClone'),
     togglePublicRoom: document.getElementById('togglePublicRoom'),
     toggleMediaSharing: document.getElementById('toggleMediaSharing'),
+    toggleShaddaArena: document.getElementById('toggleShaddaArena'),
+    toggleMutualFriends: document.getElementById('toggleMutualFriends'),
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
+    baseVisitsOffsetInput: document.getElementById('baseVisitsOffsetInput'),
+    saveBaseVisitsBtn: document.getElementById('saveBaseVisitsBtn'),
 
     appUpdateForm: document.getElementById('appUpdateForm'),
     appLatestVersionInput: document.getElementById('appLatestVersionInput'),
@@ -229,7 +237,10 @@
     }
     dom.liveRooms.textContent = String(live.activeRooms);
     dom.livePublicUsers.textContent = String(live.publicRoomUsers || 0);
-    dom.liveQueue.textContent = String(live.waitingQueue);
+    if (dom.liveCardTables) dom.liveCardTables.textContent = String(live.activeCardTables || 0);
+    if (dom.liveQueueSub) {
+      dom.liveQueueSub.textContent = `انتظار ثنائي: ${live.waitingQueue || 0} • انتظار شدّة: ${live.cardWaitingQueue || 0}`;
+    }
     dom.liveBans.textContent = String(live.activeBans);
     dom.liveMemory.textContent = `${live.memoryMb || 0} MB`;
 
@@ -257,6 +268,7 @@
     renderCountries(report.countries || {});
     renderGames(report.gameBreakdown || {});
     renderActiveRooms(live.activeRoomsList || []);
+    renderActiveCardTables(live.activeCardTablesList || []);
     renderActiveDiwaniyas(live.diwaniyaCounts || {}, live.diwaniyaStoredMsgs || 0);
 
     if (securityPosture) renderSecurityPosture(securityPosture);
@@ -306,6 +318,40 @@
       });
       row.appendChild(closeBtn);
       dom.activeRoomsList.appendChild(row);
+    });
+  }
+
+  function renderActiveCardTables(tables) {
+    if (!dom.activeCardTablesList) return;
+    dom.activeCardTablesList.replaceChildren();
+    if (!tables.length) {
+      dom.activeCardTablesList.appendChild(el('p', 'empty-note', 'لا توجد طاولات شدّة نشطة في هذه اللحظة.'));
+      return;
+    }
+    tables.forEach((t) => {
+      const row = el('div', 'ban-row');
+      const mins = Math.floor((t.durationSec || 0) / 60);
+      const secs = (t.durationSec || 0) % 60;
+      const gLabel = GAME_LABELS[t.gameType] || t.gameType;
+      const statusTag = t.status === 'waiting' ? `⏳ بانتظار لاعبين (${t.playersCount}/${t.maxPlayers})` : `🟢 قيد اللعب (${t.playersCount}/${t.maxPlayers})`;
+      const codeTag = t.inviteCode ? ` • 🔗 ${t.inviteCode}` : '';
+      row.appendChild(
+        el('span', '', `${gLabel} • ${statusTag}${codeTag} • ${t.playersSummary} • المدة: ${mins}د ${secs}ث`)
+      );
+      const closeBtn = el('button', 'btn-ban-xs', '🛑 إنهاء الطاولة');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', async () => {
+        const res = await api('/api/admin/card-tables/close', {
+          method: 'POST',
+          body: JSON.stringify({ tableId: t.tableId })
+        });
+        if (res.ok) {
+          showToast('تم إنهاء طاولة الشدّة بنجاح 🛑');
+          loadOverview();
+        }
+      });
+      row.appendChild(closeBtn);
+      dom.activeCardTablesList.appendChild(row);
     });
   }
 
@@ -414,7 +460,7 @@
 
   function renderCountries(countriesObj) {
     dom.countriesList.replaceChildren();
-    const entries = Object.entries(countriesObj).sort((a, b) => b[1] - a[1]).slice(0, 7);
+    const entries = Object.entries(countriesObj).sort((a, b) => b[1] - a[1]).slice(0, 10);
     if (!entries.length) {
       dom.countriesList.appendChild(el('p', 'empty-note', 'لا توجد زيارات مسجلة في هذه الفترة.'));
       return;
@@ -476,9 +522,14 @@
     dom.toggleAntiClone.checked = Boolean(s.antiCloneEnabled);
     dom.togglePublicRoom.checked = s.publicRoomEnabled !== false;
     dom.toggleMediaSharing.checked = s.mediaSharingEnabled !== false;
+    if (dom.toggleShaddaArena) dom.toggleShaddaArena.checked = s.shaddaArenaEnabled !== false;
+    if (dom.toggleMutualFriends) dom.toggleMutualFriends.checked = s.mutualFriendsEnabled !== false;
     dom.toggleMaintenance.checked = Boolean(s.maintenanceMode);
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
+    }
+    if (dom.baseVisitsOffsetInput && document.activeElement !== dom.baseVisitsOffsetInput) {
+      dom.baseVisitsOffsetInput.value = String(s.baseVisitsOffset ?? 180000);
     }
     if (dom.appLatestVersionInput && document.activeElement !== dom.appLatestVersionInput) {
       dom.appLatestVersionInput.value = s.appLatestVersion || '4.4';
@@ -701,12 +752,28 @@
   dom.toggleMediaSharing.addEventListener('change', () => {
     saveSettingsPatch({ mediaSharingEnabled: dom.toggleMediaSharing.checked }, dom.toggleMediaSharing.checked ? 'تم تفعيل الصور والصوتيات 📷' : 'تم إيقاف الصور والصوتيات');
   });
+  if (dom.toggleShaddaArena) {
+    dom.toggleShaddaArena.addEventListener('change', () => {
+      saveSettingsPatch({ shaddaArenaEnabled: dom.toggleShaddaArena.checked }, dom.toggleShaddaArena.checked ? 'تم تفعيل قسم الشدّة 🃏' : 'تم إيقاف قسم الشدّة مؤقتاً');
+    });
+  }
+  if (dom.toggleMutualFriends) {
+    dom.toggleMutualFriends.addEventListener('change', () => {
+      saveSettingsPatch({ mutualFriendsEnabled: dom.toggleMutualFriends.checked }, dom.toggleMutualFriends.checked ? 'تم تفعيل التوافق والأصدقاء 🤝' : 'تم إيقاف ميزة التوافق مؤقتاً');
+    });
+  }
   dom.toggleMaintenance.addEventListener('change', () => {
     saveSettingsPatch({ maintenanceMode: dom.toggleMaintenance.checked }, dom.toggleMaintenance.checked ? 'تم تفعيل وضع الصيانة 🚧' : 'تم إعادة فتح المنصة ✅');
   });
   dom.saveMaintMsgBtn.addEventListener('click', () => {
     saveSettingsPatch({ maintenanceMessage: dom.maintenanceMsgInput.value }, 'تم حفظ رسالة الصيانة ✅');
   });
+  if (dom.saveBaseVisitsBtn && dom.baseVisitsOffsetInput) {
+    dom.saveBaseVisitsBtn.addEventListener('click', () => {
+      const val = Math.max(0, Math.floor(Number(dom.baseVisitsOffsetInput.value) || 0));
+      saveSettingsPatch({ baseVisitsOffset: val }, `تم تحديث نقطة بداية عدّاد الزوار إلى ${val.toLocaleString()} 👁️✅`);
+    });
+  }
 
   if (dom.toggleAppForceUpdate) {
     dom.toggleAppForceUpdate.addEventListener('change', () => {

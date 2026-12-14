@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="author" content="معاذ مبارك" />
-  <title>مركز قيادة أغراب العالمي | لوحة التحكم v5.6</title>
+  <title>مركز قيادة أغراب العالمي | لوحة التحكم v5.7</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -122,9 +122,10 @@
             <span class="kpi-ico">🌐</span>
           </div>
           <div class="kpi-card glass accent-amber">
-            <span class="kpi-label">في طابور الانتظار</span>
-            <strong class="kpi-value" id="liveQueue">0</strong>
-            <span class="kpi-ico">⏳</span>
+            <span class="kpi-label">طاولات شدّة / انتظار</span>
+            <strong class="kpi-value" id="liveCardTables">0</strong>
+            <span class="kpi-sub" id="liveQueueSub">انتظار ثنائي: 0 • انتظار شدّة: 0</span>
+            <span class="kpi-ico">🃏</span>
           </div>
           <div class="kpi-card glass accent-rose">
             <span class="kpi-label">حظر مؤقت نشط</span>
@@ -144,6 +145,14 @@
             <span class="panel-hint" id="activeRoomsHint">تتحدث تلقائياً كل 5 ثوانٍ</span>
           </div>
           <div id="activeRoomsList" class="bans-list"></div>
+        </section>
+
+        <section class="panel glass">
+          <div class="panel-head">
+            <h4>🃏 طاولات الشدّة النشطة الآن (لطش • بناكل • باصرة — ثنائي ورباعي)</h4>
+            <span class="panel-hint">يمكنك إنهاء أي طاولة فوراً بضغطة زر</span>
+          </div>
+          <div id="activeCardTablesList" class="bans-list"></div>
         </section>
 
         <section class="section-head">
@@ -194,14 +203,14 @@
 
           <div class="panel glass">
             <div class="panel-head">
-              <h4>🌍 النشاط حسب الدول العربية</h4>
+              <h4>🌍 النشاط حسب دول العالم (المعتمدة من الـ IP)</h4>
             </div>
             <div id="countriesList" class="progress-list"></div>
           </div>
 
           <div class="panel glass">
             <div class="panel-head">
-              <h4>🎮 شعبية الألعاب السبعة</h4>
+              <h4>🎮 شعبية الألعاب (مع لطش وبناكل وباصرة)</h4>
             </div>
             <div id="gamesList" class="progress-list"></div>
           </div>
@@ -289,6 +298,22 @@
                 <label class="switch"><input type="checkbox" id="toggleMediaSharing" /><span class="slider"></span></label>
               </div>
 
+              <div class="toggle-row">
+                <div>
+                  <strong>🃏 تفعيل قسم شدّة (لطش • بناكل • باصرة)</strong>
+                  <span>السماح بدخول طاولات الشدّة الرباعية والثنائية وروابط الدعوة</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="toggleShaddaArena" /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <strong>🤝 تفعيل التوافق والتسجيل للأصدقاء</strong>
+                  <span>السماح للطرفين بالتوافق وإنشاء حساب وإعادة التراسل واللعب</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="toggleMutualFriends" /><span class="slider"></span></label>
+              </div>
+
               <div class="toggle-row danger-row">
                 <div>
                   <strong>🚧 وضع الصيانة (Maintenance Mode)</strong>
@@ -303,6 +328,14 @@
               <div class="inline-form">
                 <input id="maintenanceMsgInput" type="text" maxlength="200" class="input-control" />
                 <button id="saveMaintMsgBtn" type="button" class="btn-secondary">حفظ الرسالة</button>
+              </div>
+            </div>
+
+            <div class="maint-msg-box">
+              <label for="baseVisitsOffsetInput" class="field-label">👁️ رقم بداية عدّاد إجمالي الزوار الظاهر على الموقع</label>
+              <div class="inline-form">
+                <input id="baseVisitsOffsetInput" type="number" min="0" max="1000000000" class="input-control" placeholder="180000" />
+                <button id="saveBaseVisitsBtn" type="button" class="btn-secondary">تحديث العدّاد</button>
               </div>
             </div>
           </div>
@@ -395,7 +428,7 @@
                 <h4>💾 النسخ الاحتياطي والاستعادة (Backup & Restore)</h4>
               </div>
               <p class="panel-desc">
-                احفظ نسخة احتياطية كاملة (الإحصائيات + الكلمات المحظورة + إعدادات الفلاتر) بصيغة JSON، واستعدها بضغطة زر بعد أي إعادة تشغيل لـ Render.
+                احفظ نسخة احتياطية كاملة (إحصائيات كل الأيام + الحسابات المسجّلة والأصدقاء + الكلمات المحظورة + إعدادات الفلاتر والتحديثات) بصيغة JSON، واستعدها بضغطة زر بعد أي إعادة تشغيل لـ Render.
               </p>
               <div class="backup-actions">
                 <button id="downloadBackupBtn" type="button" class="btn-secondary">⬇️ تحميل نسخة احتياطية JSON</button>
@@ -489,6 +522,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=5.6"></script>
+  <script src="/js/admin.js?v=5.7"></script>
 </body>
 </html>
