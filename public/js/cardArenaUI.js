@@ -17,6 +17,9 @@
       selectedPinakolIds: new Set(),
       mutualStatus: 'idle',
       pendingInvite: null,
+      pendingSavedRoomCode: null,
+      savedRooms: [],
+      savedRoomsAuth: false,
       activeInviteCode: null,
       urlInviteHandled: false
     };
@@ -64,7 +67,13 @@
       cardInviteBanner: document.getElementById('cardInviteBanner'),
       cardInviteText: document.getElementById('cardInviteText'),
       cardInviteAcceptBtn: document.getElementById('cardInviteAcceptBtn'),
-      cardInviteDeclineBtn: document.getElementById('cardInviteDeclineBtn')
+      cardInviteDeclineBtn: document.getElementById('cardInviteDeclineBtn'),
+
+      savedCardRoomsBox: document.getElementById('savedCardRoomsBox'),
+      savedRoomsCountPill: document.getElementById('savedRoomsCountPill'),
+      savedCardRoomsGuestHint: document.getElementById('savedCardRoomsGuestHint'),
+      savedRoomsSignInBtn: document.getElementById('savedRoomsSignInBtn'),
+      savedCardRoomsList: document.getElementById('savedCardRoomsList')
     };
 
     function t(key, vars) {
@@ -591,9 +600,143 @@
       if (onExitArena) onExitArena();
     }
 
+    function renderSavedRooms() {
+      if (!dom.savedCardRoomsList) return;
+      if (dom.savedRoomsCountPill) dom.savedRoomsCountPill.textContent = String(state.savedRooms.length);
+      if (dom.savedCardRoomsGuestHint) {
+        dom.savedCardRoomsGuestHint.classList.toggle('hidden', state.savedRoomsAuth);
+      }
+      dom.savedCardRoomsList.replaceChildren();
+      if (!state.savedRoomsAuth) return;
+
+      if (!state.savedRooms.length) {
+        const empty = document.createElement('p');
+        empty.className = 'saved-rooms-empty';
+        empty.textContent = t('savedRoomsEmpty');
+        dom.savedCardRoomsList.appendChild(empty);
+        return;
+      }
+
+      state.savedRooms.forEach((room) => {
+        const card = document.createElement('div');
+        card.className = 'saved-room-card';
+
+        const top = document.createElement('div');
+        top.className = 'saved-room-top';
+        const title = document.createElement('strong');
+        title.textContent = `${gameDisplayName(room.gameType, room.maxPlayers)} • #${room.roomCode}`;
+        const meta = document.createElement('span');
+        meta.className = 'saved-room-meta';
+        meta.textContent = isAr()
+          ? `🎮 ${room.gamesPlayed || 0} جولات`
+          : `🎮 ${room.gamesPlayed || 0} rounds`;
+        top.appendChild(title);
+        top.appendChild(meta);
+        card.appendChild(top);
+
+        const memRow = document.createElement('div');
+        memRow.className = 'saved-room-members';
+        (room.members || []).forEach((m) => {
+          const chip = document.createElement('span');
+          chip.className = `saved-member-chip${m.online ? ' is-online' : ''}`;
+          const dot = m.online ? '🟢' : '⚪';
+          const winTag = m.wins > 0 ? ` 🏆${m.wins}` : '';
+          chip.textContent = `${dot} ${m.displayName}${winTag}`;
+          memRow.appendChild(chip);
+        });
+        card.appendChild(memRow);
+
+        const actions = document.createElement('div');
+        actions.className = 'saved-room-actions';
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'ctrl-btn ctrl-match';
+        openBtn.textContent = t('savedRoomReopenBtn');
+        openBtn.addEventListener('click', () => {
+          if (dom.cardLobbyModal) dom.cardLobbyModal.classList.add('hidden');
+          reopenSavedRoom(room.roomCode, room.gameType, room.maxPlayers);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'ctrl-btn ctrl-ghost';
+        delBtn.textContent = '🗑️';
+        delBtn.title = isAr() ? 'إزالة من غرفي المحفوظة' : 'Remove saved room';
+        delBtn.addEventListener('click', async () => {
+          try {
+            const res = await fetch('/api/card-rooms/leave', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ roomCode: room.roomCode })
+            });
+            if (res.ok) {
+              const data = await res.json();
+              state.savedRooms = Array.isArray(data.rooms) ? data.rooms : [];
+              renderSavedRooms();
+            }
+          } catch {
+            // ignore
+          }
+        });
+
+        actions.appendChild(openBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(actions);
+        dom.savedCardRoomsList.appendChild(card);
+      });
+    }
+
+    async function loadSavedRooms() {
+      try {
+        const res = await fetch('/api/card-rooms/mine', { credentials: 'same-origin', cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        state.savedRoomsAuth = Boolean(data && data.authenticated);
+        state.savedRooms = Array.isArray(data && data.rooms) ? data.rooms : [];
+        renderSavedRooms();
+      } catch {
+        // ignore
+      }
+    }
+
+    function reopenSavedRoom(roomCode, gameType = 'latsh', maxPlayers = 4) {
+      const socket = getSocket();
+      if (!socket || !roomCode) return;
+      prepareArenaShell(gameType, maxPlayers);
+      state.activeInviteCode = roomCode;
+      dom.cardArenaWaitingText.textContent = isAr()
+        ? `📌 جاري فتح غرفتك المحفوظة (#${roomCode}) وإرسال دعوة للأعضاء المتصلين...`
+        : `📌 Reopening saved room (#${roomCode}) & notifying online members...`;
+
+      const emitReopen = () => {
+        if (!state.inArena) return;
+        socket.emit('card_reopen_saved_room', { roomCode }, (res) => {
+          if (!res || !res.ok) {
+            showToast(isAr() ? (res && res.errorAr) || 'تعذر فتح الغرفة.' : (res && res.errorEn) || 'Could not reopen room.');
+            leaveArenaToHome(true);
+            return;
+          }
+          if (!res.started && res.table) {
+            renderWaitingRoom(res.table);
+            showToast(
+              isAr() ? '📌 تم فتح الغرفة المحفوظة وإرسال تنبيه فوري للأعضاء المتصلين!' : '📌 Saved room reopened & online group notified!',
+              4500
+            );
+          }
+        });
+      };
+      if (socket.connected) emitReopen();
+      else {
+        socket.connect();
+        socket.once('connect', emitReopen);
+      }
+    }
+
     function wireSocketEvents(socket) {
       socket.on('connect', () => {
         checkUrlInviteOnConnect();
+        loadSavedRooms();
         // إذا كان المضيف أو اللاعب ينتظر داخل طاولة رابط دعوة وانقطع اتصاله لحظياً (مثلاً ذهب لواتساب)، يُعاد ربطه تلقائياً!
         if (state.inArena && state.activeInviteCode && !state.tableData) {
           joinPrivateByCode(state.activeInviteCode);
@@ -601,7 +744,28 @@
       });
       if (socket.connected) {
         checkUrlInviteOnConnect();
+        loadSavedRooms();
       }
+
+      socket.on('saved_card_rooms_updated', ({ rooms } = {}) => {
+        if (Array.isArray(rooms)) {
+          state.savedRoomsAuth = true;
+          state.savedRooms = rooms;
+          renderSavedRooms();
+        }
+      });
+
+      socket.on('card_saved_room_ping', (ping) => {
+        if (!ping || !ping.roomCode) return;
+        state.pendingInvite = null;
+        state.pendingSavedRoomCode = ping.roomCode;
+        dom.cardInviteText.textContent = t('savedRoomPingPrompt', {
+          name: ping.fromName || 'Friend',
+          game: gameDisplayName(ping.gameType, ping.maxPlayers)
+        });
+        dom.cardInviteBanner.classList.remove('hidden');
+        if (window.ChatAudio) window.ChatAudio.playMatch();
+      });
 
       socket.on('card_table_waiting', (waitingPayload) => {
         if (!state.inArena) {
@@ -703,6 +867,16 @@
     if (dom.openCardLobbyBtn) {
       dom.openCardLobbyBtn.addEventListener('click', () => {
         dom.cardLobbyModal.classList.remove('hidden');
+        loadSavedRooms();
+      });
+    }
+    if (dom.savedRoomsSignInBtn) {
+      dom.savedRoomsSignInBtn.addEventListener('click', () => {
+        if (dom.cardLobbyModal) dom.cardLobbyModal.classList.add('hidden');
+        const authBtn = document.getElementById('openAuthFromFriendsBtn') || document.getElementById('friendsBtn');
+        const authModal = document.getElementById('authModal');
+        if (authModal) authModal.classList.remove('hidden');
+        else if (authBtn) authBtn.click();
       });
     }
     if (dom.closeCardLobbyBtn) {
@@ -849,7 +1023,15 @@
     if (dom.cardInviteAcceptBtn) {
       dom.cardInviteAcceptBtn.addEventListener('click', () => {
         const socket = getSocket();
-        if (!socket || !state.pendingInvite) return;
+        if (!socket) return;
+        if (state.pendingSavedRoomCode) {
+          const code = state.pendingSavedRoomCode;
+          state.pendingSavedRoomCode = null;
+          dom.cardInviteBanner.classList.add('hidden');
+          joinPrivateByCode(code);
+          return;
+        }
+        if (!state.pendingInvite) return;
         const invId = state.pendingInvite.inviteId;
         state.pendingInvite = null;
         dom.cardInviteBanner.classList.add('hidden');
@@ -863,6 +1045,7 @@
     if (dom.cardInviteDeclineBtn) {
       dom.cardInviteDeclineBtn.addEventListener('click', () => {
         state.pendingInvite = null;
+        state.pendingSavedRoomCode = null;
         dom.cardInviteBanner.classList.add('hidden');
       });
     }

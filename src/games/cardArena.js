@@ -94,15 +94,22 @@ class CardArenaManager {
   /**
    * إنشاء طاولة جديدة (إما ممتلئة وجاهزة للبدء، أو طاولة خاصة برابط دعوة تنتظر انضمام اللاعبين)
    */
-  createTable({ gameType, maxPlayers, players = [], isFriendMatch = false, isPrivateLink = false }) {
+  createTable({ gameType, maxPlayers, players = [], isFriendMatch = false, isPrivateLink = false, preferredCode = null }) {
     const g = String(gameType || 'latsh').toLowerCase();
     const cap = this.normalizeMaxPlayers(g, maxPlayers);
     const tableId = `card_${crypto.randomBytes(6).toString('hex')}`;
     let inviteCode = null;
     if (isPrivateLink) {
-      do {
-        inviteCode = generateInviteCode();
-      } while (this.tablesByCode.has(inviteCode));
+      const cleanPref = preferredCode
+        ? String(preferredCode).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
+        : '';
+      if (cleanPref.length >= 4 && !this.tablesByCode.has(cleanPref)) {
+        inviteCode = cleanPref;
+      } else {
+        do {
+          inviteCode = generateInviteCode();
+        } while (this.tablesByCode.has(inviteCode));
+      }
     }
 
     const table = {
@@ -137,22 +144,41 @@ class CardArenaManager {
   }
 
   /**
-   * إنشاء طاولة خاصة برابط دعوة (?shadda=CODE) — يمكن للاعب مشاركة الرابط لدعوة 1 أو 3 أصدقاء!
+   * إنشاء طاولة خاصة برابط دعوة (?shadda=CODE) — أو إعادة فتح غرفة محفوظة بنفس الكود للمسجّلين!
    */
-  createPrivateLinkTable(gameType, maxPlayers, hostMeta) {
+  createPrivateLinkTable(gameType, maxPlayers, hostMeta, preferredCode = null) {
+    this.pruneExpiredEmptyPrivateTables();
     const g = String(gameType || 'latsh').toLowerCase();
     if (!this.isValidGameType(g)) {
       return { ok: false, errorEn: 'Invalid Shadda game.', errorAr: 'لعبة شدّة غير صالحة.' };
     }
+    const cleanPref = preferredCode
+      ? String(preferredCode).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)
+      : '';
+    if (cleanPref.length >= 4 && this.tablesByCode.has(cleanPref)) {
+      const existing = this.tables.get(this.tablesByCode.get(cleanPref));
+      if (existing && existing.status === 'waiting') {
+        return this.joinPrivateLinkTable(cleanPref, hostMeta);
+      }
+      if (existing && existing.status === 'playing') {
+        return {
+          ok: false,
+          errorEn: 'This saved room is currently in an active round.',
+          errorAr: 'هذه الغرفة المحفوظة تلعب جولة الآن بالفعل.'
+        };
+      }
+    }
+
     this.removeFromAllQueues(hostMeta.socketId);
     const table = this.createTable({
       gameType: g,
       maxPlayers,
       players: [hostMeta],
       isFriendMatch: false,
-      isPrivateLink: true
+      isPrivateLink: true,
+      preferredCode: cleanPref || null
     });
-    return { ok: true, table };
+    return { ok: true, started: false, table };
   }
 
   pruneExpiredEmptyPrivateTables() {

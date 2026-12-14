@@ -3700,3 +3700,99 @@ html[dir="ltr"] .report-reason-btn {
   background: rgba(16, 185, 129, 0.12);
   box-shadow: inset 0 0 0 2px rgba(52, 211, 153, 0.55);
 }
+
+/* غرف الشدّة المحفوظة للمسجّلين داخل نافذة شدّة */
+.saved-rooms-box {
+  margin-bottom: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.saved-rooms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: #a7f3d0;
+}
+.saved-rooms-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+  font-size: 0.74rem;
+  font-weight: 900;
+}
+.saved-rooms-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+.saved-rooms-empty {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+.saved-rooms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 185px;
+  overflow-y: auto;
+}
+.saved-room-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(6, 78, 59, 0.22);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.saved-room-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: #f8fafc;
+}
+.saved-room-meta {
+  font-size: 0.74rem;
+  color: #6ee7b7;
+  font-weight: 800;
+}
+.saved-room-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.saved-member-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+.saved-member-chip.is-online {
+  border-color: rgba(52, 211, 153, 0.5);
+  color: #ecfdf5;
+}
+.saved-room-actions {
+  display: flex;
+  gap: 6px;
+}
+.saved-room-actions .ctrl-match {
+  flex: 1;
+}

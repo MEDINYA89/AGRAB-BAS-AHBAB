@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=6.7" />
+  <link rel="stylesheet" href="/css/style.css?v=6.8" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -418,6 +418,17 @@
         <button type="button" class="card-mode-btn active" data-max-players="4" data-i18n="players4Btn">👥👥 4 Players (Full Table)</button>
         <button type="button" class="card-mode-btn" data-max-players="2" data-i18n="players2Btn">👥 2 Players (Fast)</button>
       </div>
+      <div id="savedCardRoomsBox" class="saved-rooms-box">
+        <div class="saved-rooms-head">
+          <strong data-i18n="savedRoomsTitle">📌 Your Saved Rooms (Same Group)</strong>
+          <span id="savedRoomsCountPill" class="saved-rooms-pill">0</span>
+        </div>
+        <div id="savedCardRoomsGuestHint" class="saved-rooms-hint hidden">
+          <span data-i18n="savedRoomsGuestHint">Sign in to automatically save your Shadda rooms and play again with the same friends anytime!</span>
+          <button id="savedRoomsSignInBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="openSignInBtn">🔐 Sign In / Sign Up</button>
+        </div>
+        <div id="savedCardRoomsList" class="saved-rooms-list"></div>
+      </div>
       <div class="card-lobby-grid">
         <div class="card-game-tile tile-latsh">
           <div class="cg-head">
@@ -728,12 +739,12 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=6.3"></script>
+  <script src="/js/i18n.js?v=6.5"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
   <script src="/js/mediaTools.js?v=5.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
-  <script src="/js/cardArenaUI.js?v=6.5"></script>
+  <script src="/js/cardArenaUI.js?v=6.6"></script>
   <script src="/js/videoChatUI.js?v=6.5"></script>
   <script src="/js/app.js?v=6.3"></script>
 </body>

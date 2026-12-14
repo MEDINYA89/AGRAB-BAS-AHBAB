@@ -268,7 +268,7 @@
     }
     dom.statMatches.textContent = String(t.matches);
     if (dom.statAccountsDetail && accountsStats) {
-      dom.statAccountsDetail.textContent = `حسابات مسجلة: ${accountsStats.totalAccounts || 0} • صداقات بالتوافق: ${accountsStats.totalFriendships || 0}`;
+      dom.statAccountsDetail.textContent = `حسابات: ${accountsStats.totalAccounts || 0} • صداقات: ${accountsStats.totalFriendships || 0} • غرف شدّة محفوظة: ${accountsStats.totalSavedCardRooms || 0}`;
     }
     dom.statMessages.textContent = String(t.messages);
     dom.statGames.textContent = String(t.games);

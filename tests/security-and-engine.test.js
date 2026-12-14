@@ -608,3 +608,37 @@ test('RateLimiter strictBan enforces instant 24h platform ban and 7-day escalati
     rl.destroy();
   }
 });
+
+test('AccountsStore saves, scores, lists, and backs up persistent Shadda rooms for registered groups', () => {
+  const { AccountsStore } = require('../src/accounts/store');
+  const store = new AccountsStore();
+  try {
+    const suffix = Date.now().toString(36);
+    const u1 = store.register({ username: `sroom1_${suffix}`, displayName: 'Moath', password: 'Password123', countryCode: 'JO' });
+    const u2 = store.register({ username: `sroom2_${suffix}`, displayName: 'Sami', password: 'Password123', countryCode: 'SA' });
+    assert.equal(u1.ok, true);
+    assert.equal(u2.ok, true);
+
+    const saved = store.saveOrUpdateCardRoom({
+      roomCode: 'SHD999',
+      gameType: 'latsh',
+      maxPlayers: 4,
+      ownerUserId: u1.user.id,
+      memberIds: [u1.user.id, u2.user.id]
+    });
+    assert.ok(saved && saved.roomCode === 'SHD999');
+
+    store.recordSavedRoomRound('SHD999', [u1.user.id]);
+    const list1 = store.getSavedRoomsForUser(u1.user.id, new Set([u1.user.id, u2.user.id]));
+    const list2 = store.getSavedRoomsForUser(u2.user.id, new Set([u1.user.id]));
+    assert.equal(list1.length, 1);
+    assert.equal(list2.length, 1);
+    assert.equal(list1[0].gamesPlayed, 1);
+    assert.equal(list1[0].members.length, 2);
+
+    const backup = store.exportBackup();
+    assert.ok(Array.isArray(backup.savedCardRooms) && backup.savedCardRooms.some((r) => r.roomCode === 'SHD999'));
+  } finally {
+    store.destroy();
+  }
+});

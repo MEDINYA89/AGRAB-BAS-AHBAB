@@ -584,6 +584,33 @@ function createAppServer() {
     });
   });
 
+  // غرف الشدّة المحفوظة للمستخدمين المسجّلين (العودة واللعب مع نفس الأصدقاء)
+  app.get('/api/card-rooms/mine', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = getAuthenticatedUserFromReq(req);
+    if (!user) {
+      return res.json({ ok: true, authenticated: false, rooms: [] });
+    }
+    return res.json({
+      ok: true,
+      authenticated: true,
+      rooms: accounts.getSavedRoomsForUser(user.id, getOnlineUserIds())
+    });
+  });
+
+  app.post('/api/card-rooms/leave', (req, res) => {
+    const user = getAuthenticatedUserFromReq(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, errorEn: 'Sign in required.', errorAr: 'يرجى تسجيل الدخول.' });
+    }
+    const roomCode = String((req.body && req.body.roomCode) || '').trim();
+    accounts.removeUserFromSavedRoom(user.id, roomCode);
+    return res.json({
+      ok: true,
+      rooms: accounts.getSavedRoomsForUser(user.id, getOnlineUserIds())
+    });
+  });
+
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const allowedPeriods = ['today', '7d', '30d', 'all'];
@@ -1275,6 +1302,41 @@ function createAppServer() {
       });
     }
 
+    function pushSavedRoomsRefresh(userIds = []) {
+      const online = getOnlineUserIds();
+      for (const uid of new Set(userIds.filter(Boolean))) {
+        const rooms = accounts.getSavedRoomsForUser(uid, online);
+        for (const s of io.sockets.sockets.values()) {
+          if (s.data && s.data.userId === uid) {
+            s.emit('saved_card_rooms_updated', { rooms });
+          }
+        }
+      }
+    }
+
+    function syncSavedRoomForTable(table) {
+      if (!table || !Array.isArray(table.players)) return null;
+      const registeredIds = Array.from(
+        new Set(table.players.map((p) => p.userId).filter((id) => id && accounts.usersById.has(id)))
+      );
+      if (!registeredIds.length) return null;
+      if (!table.inviteCode && registeredIds.length < 2) return null;
+      if (!table.inviteCode) {
+        table.inviteCode = `S${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+      }
+      const saved = accounts.saveOrUpdateCardRoom({
+        roomCode: table.inviteCode,
+        gameType: table.gameType,
+        maxPlayers: table.maxPlayers,
+        ownerUserId: registeredIds[0],
+        memberIds: registeredIds
+      });
+      if (saved) {
+        pushSavedRoomsRefresh(saved.memberIds);
+      }
+      return saved;
+    }
+
     function emitCardTableWaiting(table) {
       const payload = cardArena.buildWaitingPayload(table);
       table.players.forEach((p) => {
@@ -1336,6 +1398,7 @@ function createAppServer() {
       if (!res.ok) return done(res);
 
       if (res.matched) {
+        syncSavedRoomForTable(res.table);
         analytics.recordGame(gameType);
         analytics.recordMatch();
         emitCardTableState(res.table, 'card_match_started');
@@ -1374,10 +1437,62 @@ function createAppServer() {
       const res = cardArena.createPrivateLinkTable(gameType, maxPlayers, buildCardPlayerMeta(socket));
       if (!res.ok) return done(res);
 
+      syncSavedRoomForTable(res.table);
       const waitingPayload = cardArena.buildWaitingPayload(res.table);
       socket.emit('card_table_waiting', waitingPayload);
       broadcastStats();
       return done({ ok: true, table: waitingPayload });
+    });
+
+    // إعادة فتح غرفة شدّة محفوظة للمسجّلين بنفس الكود وإرسال إشعار دعوة فوري للأعضاء المتصلين
+    socket.on('card_reopen_saved_room', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (!socket.data.userId) {
+        return done({ ok: false, errorEn: 'Please sign in first.', errorAr: 'يرجى تسجيل الدخول أولاً.' });
+      }
+      if (analytics.settings.maintenanceMode || analytics.settings.shaddaArenaEnabled === false) {
+        return done({ ok: false, errorEn: 'Shadda is temporarily unavailable.', errorAr: 'قسم الشدّة متوقف مؤقتاً.' });
+      }
+      const code = String((payload && payload.roomCode) || '').trim().toUpperCase();
+      const saved = accounts.getSavedRoom(code);
+      if (!saved || !saved.memberIds.includes(socket.data.userId)) {
+        return done({ ok: false, errorEn: 'Saved room not found.', errorAr: 'الغرفة المحفوظة غير موجودة.' });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
+      leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
+
+      const hostMeta = buildCardPlayerMeta(socket);
+      const res = cardArena.createPrivateLinkTable(saved.gameType, saved.maxPlayers, hostMeta, saved.roomCode);
+      if (!res.ok) return done(res);
+
+      syncSavedRoomForTable(res.table);
+      if (res.started) {
+        analytics.recordGame(res.table.gameType);
+        analytics.recordMatch();
+        emitCardTableState(res.table, 'card_match_started');
+      } else {
+        emitCardTableWaiting(res.table);
+        // إرسال إشعار فوري لجميع أعضاء هذه الغرفة المحفوظة المتصلين الآن
+        const alreadySeated = new Set(res.table.players.map((p) => p.socketId));
+        for (const memberId of saved.memberIds) {
+          if (memberId === socket.data.userId) continue;
+          for (const s of io.sockets.sockets.values()) {
+            if (s.data && s.data.userId === memberId && !alreadySeated.has(s.id)) {
+              s.emit('card_saved_room_ping', {
+                roomCode: saved.roomCode,
+                gameType: saved.gameType,
+                maxPlayers: saved.maxPlayers,
+                fromName: hostMeta.displayName
+              });
+            }
+          }
+        }
+      }
+      broadcastStats();
+      return done({ ok: true, started: Boolean(res.started), table: cardArena.buildWaitingPayload(res.table) });
     });
 
     // الانضمام إلى طاولة شدّة خاصة عبر رابط الدعوة (?shadda=CODE)
@@ -1394,11 +1509,13 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
 
       const code = String(payload.code || '').trim();
       const res = cardArena.joinPrivateLinkTable(code, buildCardPlayerMeta(socket));
       if (!res.ok) return done(res);
 
+      syncSavedRoomForTable(res.table);
       if (res.started) {
         analytics.recordGame(res.table.gameType);
         analytics.recordMatch();
@@ -1418,6 +1535,23 @@ function createAppServer() {
       const done = typeof ack === 'function' ? ack : () => {};
       const res = cardArena.handleAction(socket.id, action);
       if (!res.ok) return done(res);
+      // تسجيل الفوز في سجل الغرفة المحفوظة عند انتهاء الجولة
+      if (res.table && res.table.inviteCode && res.table.game) {
+        const g = res.table.game;
+        const isOver = g.phase === 'round_over' || Boolean(g.finished);
+        if (isOver && !res.table._roundSaved) {
+          res.table._roundSaved = true;
+          const winnerIds = [];
+          res.table.players.forEach((p, idx) => {
+            const st = cardArena.buildStateForSeat(res.table, idx);
+            if (p.userId && st && st.state && st.state.roundWinner === 'you') {
+              winnerIds.push(p.userId);
+            }
+          });
+          const updatedRoom = accounts.recordSavedRoomRound(res.table.inviteCode, winnerIds);
+          if (updatedRoom) pushSavedRoomsRefresh(updatedRoom.memberIds);
+        }
+      }
       emitCardTableState(res.table, 'card_table_update');
       return done({ ok: true });
     });
@@ -1427,6 +1561,7 @@ function createAppServer() {
       const res = cardArena.requestRematch(socket.id);
       if (!res.ok) return done({ ok: false });
       if (res.started) {
+        if (res.table) res.table._roundSaved = false;
         emitCardTableState(res.table, 'card_table_update');
         return done({ ok: true, started: true });
       }
@@ -1562,8 +1697,9 @@ function createAppServer() {
         maxPlayers: 2,
         players: [buildCardPlayerMeta(inviterSock), buildCardPlayerMeta(socket)],
         isFriendMatch: true,
-        isPrivateLink: false
+        isPrivateLink: true
       });
+      syncSavedRoomForTable(table);
       emitCardTableState(table, 'card_match_started');
       broadcastStats();
       return done({ ok: true, tableId: table.tableId });

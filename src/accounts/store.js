@@ -97,6 +97,7 @@ class AccountsStore {
     this.userIdByUsername = new Map(); // lowerUsername -> userId
     this.threads = new Map(); // threadKey -> Array<dm>
     this.unreadByUser = new Map(); // userId -> Map<friendUserId, count>
+    this.savedCardRooms = new Map(); // roomCode -> saved Shadda room for registered users
 
     // حالة التوافق المتبادل المؤقتة (في الذاكرة فقط)
     this.roomConsent = new Map(); // roomId -> { socketA, socketB, agreed: Set<socketId>, connectionToken }
@@ -449,6 +450,110 @@ class AccountsStore {
     return { ok: true, message: msg };
   }
 
+  // =========================================================================
+  // غرف الشدّة المحفوظة للمستخدمين المسجّلين (للعودة واللعب مع نفس الأصدقاء)
+  // =========================================================================
+  saveOrUpdateCardRoom({ roomCode, gameType, maxPlayers, ownerUserId, memberIds = [] }) {
+    const code = String(roomCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    if (code.length < 4) return null;
+    const validMembers = Array.from(
+      new Set(
+        [ownerUserId, ...memberIds]
+          .filter(Boolean)
+          .map(String)
+          .filter((uid) => this.usersById.has(uid))
+      )
+    );
+    if (!validMembers.length) return null;
+
+    const existing = this.savedCardRooms.get(code);
+    const now = Date.now();
+    if (existing) {
+      for (const uid of validMembers) {
+        if (!existing.memberIds.includes(uid)) existing.memberIds.push(uid);
+      }
+      if (gameType) existing.gameType = String(gameType).toLowerCase();
+      if (maxPlayers) existing.maxPlayers = Number(maxPlayers) === 4 ? 4 : 2;
+      existing.lastPlayedAt = now;
+      this.scheduleSave();
+      return existing;
+    }
+
+    const room = {
+      roomCode: code,
+      gameType: String(gameType || 'latsh').toLowerCase(),
+      maxPlayers: Number(maxPlayers) === 4 ? 4 : 2,
+      ownerUserId: validMembers[0],
+      memberIds: validMembers,
+      gamesPlayed: 0,
+      winsByUser: {},
+      createdAt: now,
+      lastPlayedAt: now
+    };
+    this.savedCardRooms.set(code, room);
+    this.scheduleSave();
+    return room;
+  }
+
+  recordSavedRoomRound(roomCode, winnerUserIds = []) {
+    const code = String(roomCode || '').trim().toUpperCase();
+    const room = this.savedCardRooms.get(code);
+    if (!room) return null;
+    room.gamesPlayed = (room.gamesPlayed || 0) + 1;
+    room.lastPlayedAt = Date.now();
+    if (!room.winsByUser || typeof room.winsByUser !== 'object') room.winsByUser = {};
+    for (const uid of winnerUserIds || []) {
+      if (uid && this.usersById.has(String(uid))) {
+        room.winsByUser[uid] = (room.winsByUser[uid] || 0) + 1;
+      }
+    }
+    this.scheduleSave();
+    return room;
+  }
+
+  getSavedRoom(roomCode) {
+    const code = String(roomCode || '').trim().toUpperCase();
+    return this.savedCardRooms.get(code) || null;
+  }
+
+  getSavedRoomsForUser(userId, onlineUserIds = new Set()) {
+    const uid = String(userId || '');
+    if (!uid || !this.usersById.has(uid)) return [];
+    const list = [];
+    for (const room of this.savedCardRooms.values()) {
+      if (!room.memberIds.includes(uid)) continue;
+      const members = room.memberIds
+        .map((mid) => this.usersById.get(mid))
+        .filter(Boolean)
+        .map((u) => ({
+          ...this.toPublicUser(u),
+          online: onlineUserIds.has(u.id),
+          wins: (room.winsByUser && room.winsByUser[u.id]) || 0
+        }));
+      list.push({
+        roomCode: room.roomCode,
+        gameType: room.gameType,
+        maxPlayers: room.maxPlayers,
+        gamesPlayed: room.gamesPlayed || 0,
+        lastPlayedAt: room.lastPlayedAt || room.createdAt,
+        members
+      });
+    }
+    return list.sort((a, b) => (b.lastPlayedAt || 0) - (a.lastPlayedAt || 0)).slice(0, 20);
+  }
+
+  removeUserFromSavedRoom(userId, roomCode) {
+    const code = String(roomCode || '').trim().toUpperCase();
+    const room = this.savedCardRooms.get(code);
+    if (!room) return false;
+    room.memberIds = room.memberIds.filter((id) => id !== String(userId));
+    if (room.memberIds.length === 0) {
+      this.savedCardRooms.delete(code);
+    }
+    this.scheduleSave();
+    return true;
+  }
+
   getStats() {
     let pairs = 0;
     for (const u of this.usersById.values()) {
@@ -457,7 +562,8 @@ class AccountsStore {
     return {
       totalAccounts: this.usersById.size,
       totalFriendships: Math.floor(pairs / 2),
-      totalDmThreads: this.threads.size
+      totalDmThreads: this.threads.size,
+      totalSavedCardRooms: this.savedCardRooms.size
     };
   }
 
@@ -468,10 +574,11 @@ class AccountsStore {
       threadsObj[k] = list.slice(-MAX_DM_PER_THREAD);
     }
     return {
-      version: '5.0',
+      version: '6.5',
       exportedAt: new Date().toISOString(),
       users,
-      threads: threadsObj
+      threads: threadsObj,
+      savedCardRooms: Array.from(this.savedCardRooms.values())
     };
   }
 
@@ -498,6 +605,23 @@ class AccountsStore {
         if (Array.isArray(arr)) {
           this.threads.set(k, arr.slice(-MAX_DM_PER_THREAD));
         }
+      }
+    }
+    if (Array.isArray(payload.savedCardRooms)) {
+      for (const r of payload.savedCardRooms) {
+        if (!r || !r.roomCode) continue;
+        const code = String(r.roomCode).trim().toUpperCase();
+        this.savedCardRooms.set(code, {
+          roomCode: code,
+          gameType: String(r.gameType || 'latsh').toLowerCase(),
+          maxPlayers: Number(r.maxPlayers) === 4 ? 4 : 2,
+          ownerUserId: String(r.ownerUserId || ''),
+          memberIds: Array.isArray(r.memberIds) ? r.memberIds.map(String) : [],
+          gamesPlayed: Number(r.gamesPlayed) || 0,
+          winsByUser: r.winsByUser && typeof r.winsByUser === 'object' ? { ...r.winsByUser } : {},
+          createdAt: Number(r.createdAt) || Date.now(),
+          lastPlayedAt: Number(r.lastPlayedAt) || Date.now()
+        });
       }
     }
     if (!skipSave) this.saveNow();
