@@ -316,8 +316,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       body: JSON.stringify({
         maintenanceMode: false,
         videoChatEnabled: true,
-        appLatestVersion: '6.1',
-        appLatestVersionCode: 13,
+        appLatestVersion: '6.2',
+        appLatestVersionCode: 14,
         appForceUpdate: false
       })
     });

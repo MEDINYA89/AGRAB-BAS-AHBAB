@@ -204,8 +204,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '6.0',
-      latestVersionCode: Number(s.appLatestVersionCode) || 12,
+      latestVersion: s.appLatestVersion || '6.2',
+      latestVersionCode: Number(s.appLatestVersionCode) || 14,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'New update available for Aghrab Global.',
@@ -589,6 +589,12 @@ function createAppServer() {
         activeRooms: roomActivity.size,
         activeVideoRooms: videoRooms.size,
         videoWaitingQueue: videoQueue.length,
+        activeVideoRoomsList: Array.from(videoRooms.values()).map((vr) => ({
+          roomId: vr.roomId,
+          countryA: vr.countryA || { flag: '🌍', name: 'العالم' },
+          countryB: vr.countryB || { flag: '🌍', name: 'العالم' },
+          durationSec: Math.max(0, Math.floor((Date.now() - (vr.createdAt || Date.now())) / 1000))
+        })),
         activeRoomsList: Array.from(roomActivity.entries()).map(([roomId, meta]) => {
           const nowTs = Date.now();
           return {
@@ -669,6 +675,25 @@ function createAppServer() {
       }
     }
     cardArena.tables.delete(tableId);
+    broadcastStats();
+    return res.json({ ok: true, closed: true });
+  });
+
+  app.post('/api/admin/video-rooms/close', requireAdmin, (req, res) => {
+    const roomId = String((req.body && req.body.roomId) || '').trim();
+    const room = videoRooms.get(roomId);
+    if (!room) return res.json({ ok: true, closed: false });
+    socketToVideoRoom.delete(room.socketA);
+    socketToVideoRoom.delete(room.socketB);
+    videoRooms.delete(roomId);
+    accounts.clearRoomConsent(roomId);
+    for (const sid of [room.socketA, room.socketB]) {
+      const s = io.sockets.sockets.get(sid);
+      if (s) {
+        s.emit('video_partner_left', { reason: 'تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
+        s.emit('system_notice', { level: 'warn', text: '🛑 تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
+      }
+    }
     broadcastStats();
     return res.json({ ok: true, closed: true });
   });

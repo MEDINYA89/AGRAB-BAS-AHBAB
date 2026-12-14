@@ -72,6 +72,7 @@
     liveBans: document.getElementById('liveBans'),
     liveMemory: document.getElementById('liveMemory'),
     activeRoomsList: document.getElementById('activeRoomsList'),
+    activeVideoRoomsList: document.getElementById('activeVideoRoomsList'),
     activeCardTablesList: document.getElementById('activeCardTablesList'),
 
     statVisits: document.getElementById('statVisits'),
@@ -275,6 +276,7 @@
     renderCountries(report.countries || {});
     renderGames(report.gameBreakdown || {});
     renderActiveRooms(live.activeRoomsList || []);
+    renderActiveVideoRooms(live.activeVideoRoomsList || []);
     renderActiveCardTables(live.activeCardTablesList || []);
     renderActiveDiwaniyas(live.diwaniyaCounts || {}, live.diwaniyaStoredMsgs || 0);
 
@@ -325,6 +327,40 @@
       });
       row.appendChild(closeBtn);
       dom.activeRoomsList.appendChild(row);
+    });
+  }
+
+  function renderActiveVideoRooms(vRooms) {
+    if (!dom.activeVideoRoomsList) return;
+    dom.activeVideoRoomsList.replaceChildren();
+    if (!vRooms.length) {
+      dom.activeVideoRoomsList.appendChild(el('p', 'empty-note', 'لا توجد مكالمات فيديو نشطة في هذه اللحظة.'));
+      return;
+    }
+    vRooms.forEach((vr) => {
+      const row = el('div', 'ban-row');
+      const mins = Math.floor((vr.durationSec || 0) / 60);
+      const secs = (vr.durationSec || 0) % 60;
+      const nameA = (vr.countryA && (vr.countryA.nameAr || vr.countryA.name)) || 'العالم';
+      const nameB = (vr.countryB && (vr.countryB.nameAr || vr.countryB.name)) || 'العالم';
+      const flagA = (vr.countryA && vr.countryA.flag) || '🌍';
+      const flagB = (vr.countryB && vr.countryB.flag) || '🌍';
+      row.appendChild(el('span', '', `📹 ${flagA} ${nameA} ↔ ${flagB} ${nameB} • المدة: ${mins}د ${secs}ث`));
+
+      const closeBtn = el('button', 'btn-ban-xs', '🛑 إنهاء المكالمة');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', async () => {
+        const res = await api('/api/admin/video-rooms/close', {
+          method: 'POST',
+          body: JSON.stringify({ roomId: vr.roomId })
+        });
+        if (res.ok) {
+          showToast('تم إنهاء مكالمة الفيديو بنجاح 🛑');
+          loadOverview();
+        }
+      });
+      row.appendChild(closeBtn);
+      dom.activeVideoRoomsList.appendChild(row);
     });
   }
 
