@@ -1,8 +1,9 @@
 'use strict';
 
 /**
- * ساحة الشدّة العالمية (Card Arena Manager) — مطابقة غرباء + تحدّي الأصدقاء المتوافقين
- * يدعم 3 ألعاب شدّة: لطش (Latsh/Tarneeb) • بناكل (Pinakol/Hand) • باصرة (Basra)
+ * ساحة الشدّة العالمية (Shadda Arena Manager)
+ * يدعم اللعب الثنائي (2P) والرباعي (4P) + طاولات خاصة بروابط دعوة مباشرة (?shadda=CODE) + تحدّي الأصدقاء
+ * الألعاب: لطش (Latsh/Tarneeb) • بناكل (Pinakol/Hand) • باصرة (Basra)
  * جميع الحقوق محفوظة © 2026 Aghrab Global — برمجة وتطوير معاذ مبارك
  */
 
@@ -11,14 +12,14 @@ const {
   createLatshGame,
   chooseLatshTrump,
   playLatshCard,
-  buildLatshStateForSide
+  buildLatshStateForSeat
 } = require('./latshEngine');
 const {
   createPinakolGame,
   drawPinakolCard,
   meldPinakolCards,
   discardPinakolCard,
-  buildPinakolStateForSide
+  buildPinakolStateForSeat
 } = require('./pinakolEngine');
 const {
   createBasraGame,
@@ -28,19 +29,27 @@ const {
 
 const VALID_CARD_GAMES = new Set(['latsh', 'pinakol', 'basra']);
 
+function generateInviteCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  const bytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i += 1) {
+    code += chars[bytes[i] % chars.length];
+  }
+  return code;
+}
+
 class CardArenaManager {
   constructor() {
-    // gameType -> Array<{ socketId, ipHash, country, displayName, userId }>
-    this.queues = {
-      latsh: [],
-      pinakol: [],
-      basra: []
-    };
+    // key (`${gameType}:${maxPlayers}`) -> Array<playerMeta>
+    this.queues = new Map();
     // tableId -> table
     this.tables = new Map();
+    // inviteCode -> tableId (للطاولات الخاصة بروابط دعوة ?shadda=CODE)
+    this.tablesByCode = new Map();
     // socketId -> tableId
     this.socketToTable = new Map();
-    // inviteId -> { inviteId, gameType, fromUserId, fromSocketId, fromName, fromCountry, toUserId, expiresAt }
+    // inviteId -> friend invite
     this.friendInvites = new Map();
   }
 
@@ -48,81 +57,189 @@ class CardArenaManager {
     return VALID_CARD_GAMES.has(String(gameType || '').toLowerCase());
   }
 
+  normalizeMaxPlayers(gameType, requested) {
+    if (gameType === 'basra') return 2; // باصرة ثنائية دائماً
+    return Number(requested) === 4 ? 4 : 2;
+  }
+
   removeFromAllQueues(socketId) {
-    for (const key of Object.keys(this.queues)) {
-      this.queues[key] = this.queues[key].filter((q) => q.socketId !== socketId);
+    for (const [key, list] of this.queues.entries()) {
+      const next = list.filter((q) => q.socketId !== socketId);
+      if (next.length) this.queues.set(key, next);
+      else this.queues.delete(key);
     }
   }
 
   getQueueCounts() {
+    let waitingTotal = 0;
+    for (const list of this.queues.values()) {
+      waitingTotal += list.length;
+    }
     return {
-      latsh: this.queues.latsh.length,
-      pinakol: this.queues.pinakol.length,
-      basra: this.queues.basra.length,
+      waitingTotal,
       activeTables: this.tables.size
     };
   }
 
-  createGameInstance(gameType, p1SocketId, p2SocketId, prevGame = null) {
+  createGameInstance(gameType, seatsSocketIds, prevGame = null) {
     if (gameType === 'latsh') {
-      return createLatshGame(p1SocketId, p2SocketId, prevGame);
+      return createLatshGame(seatsSocketIds, prevGame);
     }
     if (gameType === 'pinakol') {
-      return createPinakolGame(p1SocketId, p2SocketId, prevGame);
+      return createPinakolGame(seatsSocketIds, prevGame);
     }
-    return createBasraGame(p1SocketId, p2SocketId);
+    return createBasraGame(seatsSocketIds[0], seatsSocketIds[1]);
   }
 
-  createTable(gameType, p1Meta, p2Meta, isFriendMatch = false) {
+  /**
+   * إنشاء طاولة جديدة (إما ممتلئة وجاهزة للبدء، أو طاولة خاصة برابط دعوة تنتظر انضمام اللاعبين)
+   */
+  createTable({ gameType, maxPlayers, players = [], isFriendMatch = false, isPrivateLink = false }) {
+    const g = String(gameType || 'latsh').toLowerCase();
+    const cap = this.normalizeMaxPlayers(g, maxPlayers);
     const tableId = `card_${crypto.randomBytes(6).toString('hex')}`;
-    const game = this.createGameInstance(gameType, p1Meta.socketId, p2Meta.socketId, null);
+    let inviteCode = null;
+    if (isPrivateLink) {
+      do {
+        inviteCode = generateInviteCode();
+      } while (this.tablesByCode.has(inviteCode));
+    }
 
     const table = {
       tableId,
-      gameType,
+      inviteCode,
+      gameType: g,
+      maxPlayers: cap,
       isFriendMatch: Boolean(isFriendMatch),
-      p1: { ...p1Meta },
-      p2: { ...p2Meta },
-      game,
+      isPrivateLink: Boolean(isPrivateLink),
+      players: players.map((p) => ({ ...p })), // index 0..cap-1
+      status: players.length >= cap ? 'playing' : 'waiting',
+      game: null,
       rematchVotes: new Set(),
       createdAt: Date.now()
     };
 
+    if (table.status === 'playing') {
+      table.game = this.createGameInstance(
+        g,
+        table.players.map((p) => p.socketId),
+        null
+      );
+    }
+
     this.tables.set(tableId, table);
-    this.socketToTable.set(p1Meta.socketId, tableId);
-    this.socketToTable.set(p2Meta.socketId, tableId);
+    if (inviteCode) this.tablesByCode.set(inviteCode, tableId);
+    for (const p of table.players) {
+      this.socketToTable.set(p.socketId, tableId);
+    }
     return table;
   }
 
-  enqueueOrMatch(gameType, playerMeta) {
+  /**
+   * إنشاء طاولة خاصة برابط دعوة (?shadda=CODE) — يمكن للاعب مشاركة الرابط لدعوة 1 أو 3 أصدقاء!
+   */
+  createPrivateLinkTable(gameType, maxPlayers, hostMeta) {
+    const g = String(gameType || 'latsh').toLowerCase();
+    if (!this.isValidGameType(g)) {
+      return { ok: false, errorEn: 'Invalid Shadda game.', errorAr: 'لعبة شدّة غير صالحة.' };
+    }
+    this.removeFromAllQueues(hostMeta.socketId);
+    const table = this.createTable({
+      gameType: g,
+      maxPlayers,
+      players: [hostMeta],
+      isFriendMatch: false,
+      isPrivateLink: true
+    });
+    return { ok: true, table };
+  }
+
+  /**
+   * الانضمام إلى طاولة خاصة عبر رمز الدعوة (?shadda=CODE)
+   */
+  joinPrivateLinkTable(rawCode, playerMeta) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    const tid = this.tablesByCode.get(code);
+    const table = tid ? this.tables.get(tid) : null;
+    if (!table) {
+      return {
+        ok: false,
+        errorEn: 'Invite link expired or table not found.',
+        errorAr: 'رابط الدعوة منتهي أو الطاولة غير موجودة.'
+      };
+    }
+    if (table.players.some((p) => p.socketId === playerMeta.socketId)) {
+      return { ok: true, started: table.status === 'playing', table };
+    }
+    if (table.status !== 'waiting' || table.players.length >= table.maxPlayers) {
+      return {
+        ok: false,
+        errorEn: 'This Shadda table is already full.',
+        errorAr: 'طاولة الشدّة ممتلئة بالفعل.'
+      };
+    }
+
+    this.removeFromAllQueues(playerMeta.socketId);
+    table.players.push({ ...playerMeta });
+    this.socketToTable.set(playerMeta.socketId, table.tableId);
+
+    if (table.players.length >= table.maxPlayers) {
+      table.status = 'playing';
+      table.game = this.createGameInstance(
+        table.gameType,
+        table.players.map((p) => p.socketId),
+        null
+      );
+      return { ok: true, started: true, table };
+    }
+
+    return { ok: true, started: false, table };
+  }
+
+  /**
+   * مطابقة عشوائية مع غرباء (ثنائي 2P أو رباعي 4P)
+   */
+  enqueueOrMatch(gameType, maxPlayers, playerMeta) {
+    // توافق مع الاستدعاء القديم (gameType, playerMeta)
+    let cap = maxPlayers;
+    let meta = playerMeta;
+    if (typeof maxPlayers === 'object' && maxPlayers !== null) {
+      meta = maxPlayers;
+      cap = 2;
+    }
+
     const g = String(gameType || '').toLowerCase();
     if (!this.isValidGameType(g)) {
-      return { ok: false, errorEn: 'Invalid card game.', errorAr: 'لعبة شدّة غير صالحة.' };
+      return { ok: false, errorEn: 'Invalid Shadda game.', errorAr: 'لعبة شدّة غير صالحة.' };
     }
-    this.removeFromAllQueues(playerMeta.socketId);
+    const maxP = this.normalizeMaxPlayers(g, cap);
+    this.removeFromAllQueues(meta.socketId);
 
-    const queue = this.queues[g];
-    const oppIdx = queue.findIndex((entry) => entry.socketId !== playerMeta.socketId);
-    if (oppIdx !== -1) {
-      const [opponent] = queue.splice(oppIdx, 1);
-      const table = this.createTable(g, opponent, playerMeta, false);
+    const qKey = `${g}:${maxP}`;
+    const queue = this.queues.get(qKey) || [];
+    queue.push({ ...meta, joinedAt: Date.now() });
+
+    if (queue.length >= maxP) {
+      const group = queue.splice(0, maxP);
+      if (queue.length) this.queues.set(qKey, queue);
+      else this.queues.delete(qKey);
+      const table = this.createTable({
+        gameType: g,
+        maxPlayers: maxP,
+        players: group,
+        isFriendMatch: false,
+        isPrivateLink: false
+      });
       return { ok: true, matched: true, table };
     }
 
-    queue.push({ ...playerMeta, joinedAt: Date.now() });
-    return { ok: true, matched: false, gameType: g };
+    this.queues.set(qKey, queue);
+    return { ok: true, matched: false, gameType: g, maxPlayers: maxP, waitingCount: queue.length };
   }
 
   getTableForSocket(socketId) {
     const tid = this.socketToTable.get(socketId);
     return tid ? this.tables.get(tid) || null : null;
-  }
-
-  getPartnerMeta(table, socketId) {
-    if (!table) return null;
-    if (table.p1.socketId === socketId) return table.p2;
-    if (table.p2.socketId === socketId) return table.p1;
-    return null;
   }
 
   leaveTable(socketId) {
@@ -133,18 +250,40 @@ class CardArenaManager {
     this.socketToTable.delete(socketId);
     if (!table) return null;
 
-    const partner = this.getPartnerMeta(table, socketId);
-    if (partner) {
-      this.socketToTable.delete(partner.socketId);
+    // إذا كانت الطاولة لا تزال في انتظار اللاعبين، نحذف اللاعب المغادر فقط إلا إذا فرغت
+    if (table.status === 'waiting') {
+      table.players = table.players.filter((p) => p.socketId !== socketId);
+      if (table.players.length === 0) {
+        if (table.inviteCode) this.tablesByCode.delete(table.inviteCode);
+        this.tables.delete(tid);
+        return { tableId: tid, destroyed: true, remainingSocketIds: [] };
+      }
+      return {
+        tableId: tid,
+        destroyed: false,
+        waitingUpdated: true,
+        table,
+        remainingSocketIds: table.players.map((p) => p.socketId)
+      };
     }
+
+    // أثناء اللعب: نغلق الطاولة ونُبلغ باقي اللاعبين
+    const remainingSocketIds = table.players
+      .map((p) => p.socketId)
+      .filter((sid) => sid !== socketId);
+
+    for (const sid of remainingSocketIds) {
+      this.socketToTable.delete(sid);
+    }
+    if (table.inviteCode) this.tablesByCode.delete(table.inviteCode);
     this.tables.delete(tid);
-    return { tableId: tid, table, partnerSocketId: partner ? partner.socketId : null };
+    return { tableId: tid, destroyed: true, table, remainingSocketIds };
   }
 
   handleAction(socketId, action = {}) {
     const table = this.getTableForSocket(socketId);
-    if (!table) {
-      return { ok: false, errorEn: 'You are not seated at a card table.', errorAr: 'أنت لست على طاولة شدّة حالياً.' };
+    if (!table || table.status !== 'playing' || !table.game) {
+      return { ok: false, errorEn: 'Table is not active yet.', errorAr: 'الطاولة لم تبدأ بعد.' };
     }
 
     let res = { errorEn: 'Invalid action.', errorAr: 'حركة غير صالحة.' };
@@ -174,42 +313,72 @@ class CardArenaManager {
     if (res.errorEn || res.errorAr) {
       return { ok: false, errorEn: res.errorEn || res.errorAr, errorAr: res.errorAr || res.errorEn };
     }
-
     return { ok: true, table };
   }
 
   requestRematch(socketId) {
     const table = this.getTableForSocket(socketId);
-    if (!table) return { ok: false };
+    if (!table || table.status !== 'playing') return { ok: false };
     table.rematchVotes.add(socketId);
-    if (table.rematchVotes.has(table.p1.socketId) && table.rematchVotes.has(table.p2.socketId)) {
+    const allAgreed = table.players.every((p) => table.rematchVotes.has(p.socketId));
+    if (allAgreed) {
       table.rematchVotes.clear();
-      table.game = this.createGameInstance(table.gameType, table.p1.socketId, table.p2.socketId, table.game);
+      table.game = this.createGameInstance(
+        table.gameType,
+        table.players.map((p) => p.socketId),
+        table.game
+      );
       return { ok: true, started: true, table };
     }
     return {
       ok: true,
       started: false,
-      partnerSocketId: this.getPartnerMeta(table, socketId).socketId
+      otherSocketIds: table.players.map((p) => p.socketId).filter((id) => id !== socketId),
+      votesCount: table.rematchVotes.size,
+      needed: table.players.length
     };
   }
 
-  buildStateForSide(table, side) {
-    const partner = side === 'p1' ? table.p2 : table.p1;
-    const me = side === 'p1' ? table.p1 : table.p2;
+  buildWaitingPayload(table) {
+    return {
+      tableId: table.tableId,
+      inviteCode: table.inviteCode,
+      gameType: table.gameType,
+      maxPlayers: table.maxPlayers,
+      status: 'waiting',
+      players: table.players.map((p) => ({
+        displayName: p.displayName,
+        country: p.country
+      }))
+    };
+  }
+
+  buildStateForSeat(table, seatIdx) {
+    const me = table.players[seatIdx];
+    const opp = table.players[(seatIdx + 1) % table.players.length];
     let gameState = null;
 
     if (table.gameType === 'latsh') {
-      gameState = buildLatshStateForSide(table.game, side);
+      gameState = buildLatshStateForSeat(table.game, seatIdx, table.players);
     } else if (table.gameType === 'pinakol') {
-      gameState = buildPinakolStateForSide(table.game, side);
+      gameState = buildPinakolStateForSeat(table.game, seatIdx, table.players);
     } else {
       const b = buildBasraPayload(table.game);
-      const raw = side === 'p1' ? b.forP1 : b.forP2;
+      const raw = seatIdx === 0 ? b.forP1 : b.forP2;
       gameState = {
         ...raw,
         gameType: 'basra',
+        numPlayers: 2,
         phase: raw.winner ? 'round_over' : 'playing',
+        otherSeats: [
+          {
+            seatIdx: seatIdx === 0 ? 1 : 0,
+            displayName: opp.displayName,
+            country: opp.country,
+            isTurn: !raw.isYourTurn && !raw.winner,
+            cardCount: raw.opponentCardCount
+          }
+        ],
         roundWinner: raw.winner ? (raw.winner === raw.yourSide ? 'you' : raw.winner === 'draw' ? 'draw' : 'opponent') : null,
         lastEventAr: raw.lastAction,
         lastEventEn: raw.lastAction
@@ -218,10 +387,12 @@ class CardArenaManager {
 
     return {
       tableId: table.tableId,
+      inviteCode: table.inviteCode,
       gameType: table.gameType,
+      maxPlayers: table.maxPlayers,
       isFriendMatch: table.isFriendMatch,
       me: { displayName: me.displayName, country: me.country },
-      opponent: { displayName: partner.displayName, country: partner.country },
+      opponent: { displayName: opp.displayName, country: opp.country },
       state: gameState
     };
   }

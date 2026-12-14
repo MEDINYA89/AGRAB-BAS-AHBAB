@@ -199,8 +199,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '5.5',
-      latestVersionCode: Number(s.appLatestVersionCode) || 10,
+      latestVersion: s.appLatestVersion || '5.6',
+      latestVersionCode: Number(s.appLatestVersionCode) || 11,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'New update available for Aghrab Global.',
@@ -1122,23 +1122,36 @@ function createAppServer() {
     });
 
     // =========================================================================
-    // ساحة الشدّة العالمية (Latsh / Pinakol / Basra + تحدّي الأصدقاء)
+    // ساحة الشدّة العالمية (ثنائي 2P ورباعي 4P + روابط دعوة ?shadda=CODE + تحدّي الأصدقاء)
     // =========================================================================
     function emitCardTableState(table, eventName = 'card_table_update') {
-      const sock1 = io.sockets.sockets.get(table.p1.socketId);
-      const sock2 = io.sockets.sockets.get(table.p2.socketId);
-      if (sock1) sock1.emit(eventName, cardArena.buildStateForSide(table, 'p1'));
-      if (sock2) sock2.emit(eventName, cardArena.buildStateForSide(table, 'p2'));
+      table.players.forEach((p, idx) => {
+        const s = io.sockets.sockets.get(p.socketId);
+        if (s) s.emit(eventName, cardArena.buildStateForSeat(table, idx));
+      });
+    }
+
+    function emitCardTableWaiting(table) {
+      const payload = cardArena.buildWaitingPayload(table);
+      table.players.forEach((p) => {
+        const s = io.sockets.sockets.get(p.socketId);
+        if (s) s.emit('card_table_waiting', payload);
+      });
     }
 
     function leaveCardTableCleanly(sock, notifyPartner = true) {
       const left = cardArena.leaveTable(sock.id);
       if (!left) return;
+      if (left.waitingUpdated && left.table) {
+        emitCardTableWaiting(left.table);
+        broadcastStats();
+        return;
+      }
       accounts.clearRoomConsent(left.tableId);
-      if (notifyPartner && left.partnerSocketId) {
-        const pSock = io.sockets.sockets.get(left.partnerSocketId);
-        if (pSock) {
-          pSock.emit('card_opponent_left');
+      if (notifyPartner && Array.isArray(left.remainingSocketIds)) {
+        for (const sid of left.remainingSocketIds) {
+          const pSock = io.sockets.sockets.get(sid);
+          if (pSock) pSock.emit('card_opponent_left');
         }
       }
       broadcastStats();
@@ -1170,7 +1183,8 @@ function createAppServer() {
       leaveCardTableCleanly(socket, true);
 
       const gameType = String(payload.gameType || 'latsh').toLowerCase();
-      const res = cardArena.enqueueOrMatch(gameType, buildCardPlayerMeta(socket));
+      const maxPlayers = Number(payload.maxPlayers) === 4 ? 4 : 2;
+      const res = cardArena.enqueueOrMatch(gameType, maxPlayers, buildCardPlayerMeta(socket));
       if (!res.ok) return done(res);
 
       if (res.matched) {
@@ -1179,7 +1193,69 @@ function createAppServer() {
         emitCardTableState(res.table, 'card_match_started');
       }
       broadcastStats();
-      return done({ ok: true, matched: Boolean(res.matched), gameType });
+      return done({
+        ok: true,
+        matched: Boolean(res.matched),
+        gameType,
+        maxPlayers: res.maxPlayers || maxPlayers,
+        waitingCount: res.waitingCount || 1
+      });
+    });
+
+    // إنشاء طاولة شدّة خاصة برابط دعوة (?shadda=CODE) لدعوة الأصدقاء (ثنائي أو رباعي)
+    socket.on('card_create_private_table', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode) {
+        return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, errorEn: 'Session temporarily restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
+      leaveCardTableCleanly(socket, true);
+
+      const gameType = String(payload.gameType || 'latsh').toLowerCase();
+      const maxPlayers = Number(payload.maxPlayers) === 4 ? 4 : 2;
+      const res = cardArena.createPrivateLinkTable(gameType, maxPlayers, buildCardPlayerMeta(socket));
+      if (!res.ok) return done(res);
+
+      const waitingPayload = cardArena.buildWaitingPayload(res.table);
+      socket.emit('card_table_waiting', waitingPayload);
+      broadcastStats();
+      return done({ ok: true, table: waitingPayload });
+    });
+
+    // الانضمام إلى طاولة شدّة خاصة عبر رابط الدعوة (?shadda=CODE)
+    socket.on('card_join_private_table', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode) {
+        return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, errorEn: 'Session temporarily restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
+      leaveCardTableCleanly(socket, true);
+
+      const code = String(payload.code || '').trim();
+      const res = cardArena.joinPrivateLinkTable(code, buildCardPlayerMeta(socket));
+      if (!res.ok) return done(res);
+
+      if (res.started) {
+        analytics.recordGame(res.table.gameType === 'basra' ? 'basra' : 'chess');
+        analytics.recordMatch();
+        emitCardTableState(res.table, 'card_match_started');
+      } else {
+        emitCardTableWaiting(res.table);
+      }
+      broadcastStats();
+      return done({ ok: true, started: Boolean(res.started), table: cardArena.buildWaitingPayload(res.table) });
     });
 
     socket.on('card_leave', () => {
@@ -1202,8 +1278,10 @@ function createAppServer() {
         emitCardTableState(res.table, 'card_table_update');
         return done({ ok: true, started: true });
       }
-      const pSock = io.sockets.sockets.get(res.partnerSocketId);
-      if (pSock) pSock.emit('card_rematch_requested');
+      for (const sid of res.otherSocketIds || []) {
+        const pSock = io.sockets.sockets.get(sid);
+        if (pSock) pSock.emit('card_rematch_requested', { votesCount: res.votesCount, needed: res.needed });
+      }
       return done({ ok: true, started: false });
     });
 
@@ -1222,11 +1300,18 @@ function createAppServer() {
       });
       if (!check.allowed) return done({ ok: false, errorEn: 'Blocked by filter.', errorAr: check.blockedReason });
 
-      const partner = cardArena.getPartnerMeta(table, socket.id);
-      const pSock = partner ? io.sockets.sockets.get(partner.socketId) : null;
+      const sender = table.players.find((p) => p.socketId === socket.id);
       const sentAt = Date.now();
-      if (pSock) {
-        pSock.emit('card_chat_receive', { text: check.cleanedText, sentAt });
+      for (const p of table.players) {
+        if (p.socketId === socket.id) continue;
+        const pSock = io.sockets.sockets.get(p.socketId);
+        if (pSock) {
+          pSock.emit('card_chat_receive', {
+            senderName: sender ? sender.displayName : 'Player',
+            text: check.cleanedText,
+            sentAt
+          });
+        }
       }
       return done({ ok: true, text: check.cleanedText, sentAt });
     });
@@ -1235,12 +1320,15 @@ function createAppServer() {
     socket.on('card_mutual_connect', (ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       const table = cardArena.getTableForSocket(socket.id);
-      if (!table) return done({ ok: false, errorEn: 'Not at a table.', errorAr: 'لست على طاولة.' });
-      const partner = cardArena.getPartnerMeta(table, socket.id);
+      if (!table || table.status !== 'playing') return done({ ok: false, errorEn: 'Not at an active table.', errorAr: 'لست على طاولة نشطة.' });
+      const myIdx = table.players.findIndex((p) => p.socketId === socket.id);
+      const targetIdx = table.maxPlayers === 4 ? (myIdx + 2) % 4 : (myIdx + 1) % 2;
+      const partner = table.players[targetIdx];
       const pSock = partner ? io.sockets.sockets.get(partner.socketId) : null;
-      if (!pSock) return done({ ok: false, errorEn: 'Opponent left.', errorAr: 'غادر الخصم.' });
+      if (!pSock) return done({ ok: false, errorEn: 'Player left.', errorAr: 'غادر اللاعب.' });
 
-      const outcome = accounts.requestMutualConsent(table.tableId, socket.id, pSock.id);
+      const consentKey = `${table.tableId}_${[socket.id, pSock.id].sort().join('_')}`;
+      const outcome = accounts.requestMutualConsent(consentKey, socket.id, pSock.id);
       if (outcome.status === 'waiting_partner') {
         pSock.emit('card_mutual_partner_requested');
         return done({ ok: true, status: 'waiting_partner' });
@@ -1314,12 +1402,13 @@ function createAppServer() {
       leavePublicRoom(inviterSock);
       leaveCardTableCleanly(inviterSock, true);
 
-      const table = cardArena.createTable(
-        inv.gameType,
-        buildCardPlayerMeta(inviterSock),
-        buildCardPlayerMeta(socket),
-        true
-      );
+      const table = cardArena.createTable({
+        gameType: inv.gameType,
+        maxPlayers: 2,
+        players: [buildCardPlayerMeta(inviterSock), buildCardPlayerMeta(socket)],
+        isFriendMatch: true,
+        isPrivateLink: false
+      });
       emitCardTableState(table, 'card_match_started');
       broadcastStats();
       return done({ ok: true, tableId: table.tableId });

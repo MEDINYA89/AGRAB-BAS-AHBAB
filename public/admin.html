@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="author" content="معاذ مبارك" />
-  <title>مركز قيادة أغراب العالمي | لوحة التحكم v5.5</title>
+  <title>مركز قيادة أغراب العالمي | لوحة التحكم v5.6</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -154,7 +154,7 @@
           <div class="kpi-card glass">
             <span class="kpi-label">إجمالي الزيارات</span>
             <strong class="kpi-value" id="statVisits">0</strong>
-            <span class="kpi-sub">زوار فريدون: <b id="statUnique">0</b></span>
+            <span class="kpi-sub">زوار فريدون: <b id="statUnique">0</b> • منذ البداية: <b id="statAllTimeVisits">0</b></span>
           </div>
           <div class="kpi-card glass">
             <span class="kpi-label">المطابقات الناجحة</span>
@@ -204,6 +204,29 @@
               <h4>🎮 شعبية الألعاب السبعة</h4>
             </div>
             <div id="gamesList" class="progress-list"></div>
+          </div>
+        </section>
+
+        <section class="panel glass">
+          <div class="panel-head">
+            <h4>📅 سجل إحصائيات كل الأيام (يوم بيوم منذ البداية)</h4>
+            <span class="panel-hint" id="dailyHistoryHint">جميع الأيام المسجّلة</span>
+          </div>
+          <div class="table-wrap">
+            <table class="reports-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الزيارات</th>
+                  <th>زوار فريدون</th>
+                  <th>المطابقات</th>
+                  <th>الرسائل</th>
+                  <th>الألعاب</th>
+                  <th>المحجوب / البلاغات</th>
+                </tr>
+              </thead>
+              <tbody id="dailyHistoryBody"></tbody>
+            </table>
           </div>
         </section>
       </div>
@@ -466,6 +489,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=5.0"></script>
+  <script src="/js/admin.js?v=5.6"></script>
 </body>
 </html>

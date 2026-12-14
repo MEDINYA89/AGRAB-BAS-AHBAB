@@ -56,11 +56,11 @@ class AnalyticsStore {
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
-      appLatestVersion: '5.5',
-      appLatestVersionCode: 10,
+      appLatestVersion: '5.6',
+      appLatestVersionCode: 11,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v5.5: Shadda Card Games (Latsh • Pinakol • Basra) in English & Arabic + Friend Challenges!',
+      appUpdateMessage: 'Aghrab Global v5.6: 4-Player Shadda (Latsh 2v2 & Pinakol 4P), Shareable Invite Links (?shadda=CODE), and Total Visitors Counter!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
@@ -390,12 +390,30 @@ class AnalyticsStore {
       return String(item.timestamp || '').slice(0, 10) >= cutoffKey;
     });
 
+    // جدول مفصّل لكل الأيام المسجلة (الأحدث أولاً) لعرض إحصائيات كل يوم في لوحة التحكم
+    const allDaysKeys = Object.keys(this.days).sort().reverse();
+    const dailyHistory = allDaysKeys.map((k) => {
+      const d = this.days[k];
+      return {
+        date: k,
+        visits: d.visits || 0,
+        uniqueVisitors: d.uniqueVisitors || 0,
+        matches: d.matches || 0,
+        messages: d.messages || 0,
+        games: d.games || 0,
+        blocked: (d.blockedProfanity || 0) + (d.blockedLinks || 0) + (d.redactedPii || 0),
+        reports: d.reports || 0
+      };
+    });
+
     return {
       period,
       totals,
+      totalVisitsAllTime: this.getTotalVisitsSinceLaunch(),
       countries,
       gameBreakdown,
       timeline,
+      dailyHistory,
       incidents: incidents.slice(0, 60)
     };
   }

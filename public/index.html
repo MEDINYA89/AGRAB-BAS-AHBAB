@@ -70,6 +70,10 @@
         <p class="hero-tagline" data-i18n="heroTagline">
           🌍 All Countries • 🔒 Instant Chat • 🎮 7 Games (Chess &amp; Cards) • 🤝 Mutual Friends
         </p>
+        <div class="hero-visits-badge">
+          👁️ <span data-i18n="footerVisitsLabel">Total Visitors:</span>
+          <strong id="heroVisitsCount">…</strong>
+        </div>
       </div>
 
       <div class="filters-grid">
@@ -284,13 +288,21 @@
         <div id="cardArenaWaitingBox" class="card-waiting-box">
           <div class="card-waiting-spinner">🃏</div>
           <p id="cardArenaWaitingText" data-i18n="cardSearching">🔍 Searching for a Card Arena opponent...</p>
+          <div id="cardWaitingSeatsList" class="card-waiting-seats hidden"></div>
+          <div id="cardInviteLinkBox" class="card-invite-link-box hidden">
+            <p class="invite-link-hint" data-i18n="inviteLinkHint">Share this link with friends — the game starts automatically as soon as all seats are filled!</p>
+            <input id="cardInviteLinkInput" type="text" readonly class="input-control" />
+            <div class="invite-link-btns">
+              <button id="copyCardInviteLinkBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="copyInviteLinkBtn">📋 Copy Invite Link</button>
+              <button id="shareCardInviteLinkBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="shareInviteLinkBtn">📲 Share Link</button>
+            </div>
+          </div>
         </div>
 
         <div id="cardTableBoard" class="card-table-board hidden">
-          <!-- Opponent hand backs -->
+          <!-- Opponents & Partner Seats (supports 2P & 4P tables) -->
           <div class="felt-opp-zone">
-            <span id="cardOppInfoBadge" class="felt-player-tag">Opponent</span>
-            <div id="cardOppBacks" class="felt-opp-backs"></div>
+            <div id="cardOtherSeatsRow" class="felt-seats-row"></div>
           </div>
 
           <!-- Center Table Area (Trump picker / Trick / Pinakol piles & Melds / Basra Table) -->
@@ -347,22 +359,52 @@
         <button id="closeCardLobbyBtn" type="button" class="modal-close" aria-label="Close">✕</button>
       </div>
       <p class="modal-desc" data-i18n="cardLobbySub">Play live with strangers worldwide, or click Keep in Touch to play again anytime!</p>
+      <div class="card-mode-switcher" id="cardPlayerModeSwitcher" role="group">
+        <button type="button" class="card-mode-btn active" data-max-players="4" data-i18n="players4Btn">👥👥 4 Players (Full Table)</button>
+        <button type="button" class="card-mode-btn" data-max-players="2" data-i18n="players2Btn">👥 2 Players (Fast)</button>
+      </div>
       <div class="card-lobby-grid">
-        <button type="button" class="card-game-tile tile-latsh" data-card-game="latsh">
-          <span class="cg-ico">♠️</span>
-          <strong data-i18n="latshTitle">♠️ Latsh / Tarneeb (2P)</strong>
-          <span class="cg-desc" data-i18n="latshDesc">52 cards • Pick Trump suit • Follow-suit rules • 13 tricks per round</span>
-        </button>
-        <button type="button" class="card-game-tile tile-pinakol" data-card-game="pinakol">
-          <span class="cg-ico">♦️</span>
-          <strong data-i18n="pinakolTitle">♦️ Pinakol / Hand Rummy (2P)</strong>
-          <span class="cg-desc" data-i18n="pinakolDesc">54 cards + 2 Jokers • Draw, Meld Sets &amp; Runs, Close your hand to win</span>
-        </button>
-        <button type="button" class="card-game-tile tile-basra" data-card-game="basra">
-          <span class="cg-ico">🃏</span>
-          <strong data-i18n="basraArenaTitle">🃏 Classic Basra (2P)</strong>
-          <span class="cg-desc" data-i18n="basraArenaDesc">52 cards • Sum capture + J &amp; 7♦ Sweep • Basra +10 bonus</span>
-        </button>
+        <div class="card-game-tile tile-latsh">
+          <div class="cg-head">
+            <span class="cg-ico">♠️</span>
+            <div>
+              <strong data-i18n="latshTitle">♠️ Latsh / Tarneeb (2v2 Teams or 2P)</strong>
+              <span class="cg-desc" data-i18n="latshDesc">52 cards • Pick Trump suit • 4-player 2v2 Teams or 2P • 13 tricks per round</span>
+            </div>
+          </div>
+          <div class="cg-actions">
+            <button type="button" class="ctrl-btn ctrl-warn" data-card-random="latsh" data-i18n="playRandomBtn">🎲 Play with Strangers</button>
+            <button type="button" class="ctrl-btn ctrl-match" data-card-invite="latsh" data-i18n="createInviteLinkBtn">🔗 Create Invite Link</button>
+          </div>
+        </div>
+
+        <div class="card-game-tile tile-pinakol">
+          <div class="cg-head">
+            <span class="cg-ico">♦️</span>
+            <div>
+              <strong data-i18n="pinakolTitle">♦️ Pinakol / Hand Rummy (4P or 2P)</strong>
+              <span class="cg-desc" data-i18n="pinakolDesc">Double deck + 4 Jokers in 4P • Draw, Meld Sets &amp; Runs, Close hand to win</span>
+            </div>
+          </div>
+          <div class="cg-actions">
+            <button type="button" class="ctrl-btn ctrl-warn" data-card-random="pinakol" data-i18n="playRandomBtn">🎲 Play with Strangers</button>
+            <button type="button" class="ctrl-btn ctrl-match" data-card-invite="pinakol" data-i18n="createInviteLinkBtn">🔗 Create Invite Link</button>
+          </div>
+        </div>
+
+        <div class="card-game-tile tile-basra">
+          <div class="cg-head">
+            <span class="cg-ico">🃏</span>
+            <div>
+              <strong data-i18n="basraArenaTitle">🃏 Classic Basra (2P)</strong>
+              <span class="cg-desc" data-i18n="basraArenaDesc">52 cards • Sum capture + J &amp; 7♦ Sweep • Basra +10 bonus</span>
+            </div>
+          </div>
+          <div class="cg-actions">
+            <button type="button" class="ctrl-btn ctrl-warn" data-card-random="basra" data-i18n="playRandomBtn">🎲 Play with Strangers</button>
+            <button type="button" class="ctrl-btn ctrl-match" data-card-invite="basra" data-i18n="createInviteLinkBtn">🔗 Create Invite Link</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -1,4 +1,4 @@
-/* Bilingual Shadda Card Table UI (Latsh • Pinakol • Basra) — Aghrab Global | Moath Mubarak */
+/* Bilingual Shadda Card Table UI (4-Player & 2-Player • Latsh • Pinakol • Basra + Invite Links) — Aghrab Global | Moath Mubarak */
 (function () {
   'use strict';
 
@@ -11,10 +11,13 @@
     const state = {
       inArena: false,
       activeGameType: 'latsh',
+      selectedMaxPlayers: 4, // default 4-player full table
       tableData: null,
+      waitingData: null,
       selectedPinakolIds: new Set(),
       mutualStatus: 'idle',
-      pendingInvite: null
+      pendingInvite: null,
+      urlInviteHandled: false
     };
 
     const dom = {
@@ -22,6 +25,7 @@
       landingCardTablesCount: document.getElementById('landingCardTablesCount'),
       cardLobbyModal: document.getElementById('cardLobbyModal'),
       closeCardLobbyBtn: document.getElementById('closeCardLobbyBtn'),
+      cardPlayerModeSwitcher: document.getElementById('cardPlayerModeSwitcher'),
 
       cardArenaView: document.getElementById('cardArenaView'),
       cardArenaGameTitle: document.getElementById('cardArenaGameTitle'),
@@ -33,9 +37,14 @@
 
       cardArenaWaitingBox: document.getElementById('cardArenaWaitingBox'),
       cardArenaWaitingText: document.getElementById('cardArenaWaitingText'),
+      cardWaitingSeatsList: document.getElementById('cardWaitingSeatsList'),
+      cardInviteLinkBox: document.getElementById('cardInviteLinkBox'),
+      cardInviteLinkInput: document.getElementById('cardInviteLinkInput'),
+      copyCardInviteLinkBtn: document.getElementById('copyCardInviteLinkBtn'),
+      shareCardInviteLinkBtn: document.getElementById('shareCardInviteLinkBtn'),
+
       cardTableBoard: document.getElementById('cardTableBoard'),
-      cardOppInfoBadge: document.getElementById('cardOppInfoBadge'),
-      cardOppBacks: document.getElementById('cardOppBacks'),
+      cardOtherSeatsRow: document.getElementById('cardOtherSeatsRow'),
       cardStatusStrip: document.getElementById('cardStatusStrip'),
       cardTrumpPicker: document.getElementById('cardTrumpPicker'),
       cardCenterCards: document.getElementById('cardCenterCards'),
@@ -65,10 +74,11 @@
       return window.I18n && window.I18n.isArabic();
     }
 
-    function gameDisplayName(g) {
-      if (g === 'latsh') return isAr() ? '♠️ لطش (حكم)' : '♠️ Latsh / Tarneeb';
-      if (g === 'pinakol') return isAr() ? '♦️ بناكل (هاند)' : '♦️ Pinakol / Hand Rummy';
-      return isAr() ? '🃏 باصرة' : '🃏 Classic Basra';
+    function gameDisplayName(g, maxP) {
+      const modeTag = maxP === 4 ? (isAr() ? ' (رباعي)' : ' (4P)') : maxP === 2 ? (isAr() ? ' (ثنائي)' : ' (2P)') : '';
+      if (g === 'latsh') return (isAr() ? '♠️ لطش' : '♠️ Latsh / Tarneeb') + modeTag;
+      if (g === 'pinakol') return (isAr() ? '♦️ بناكل' : '♦️ Pinakol / Hand') + modeTag;
+      return isAr() ? '🃏 باصرة (ثنائي)' : '🃏 Classic Basra (2P)';
     }
 
     function makePlayingCardEl(card, { clickable = false, selected = false, dimmed = false, small = false, onClick = null } = {}) {
@@ -99,10 +109,11 @@
       return btn;
     }
 
-    function appendMiniChat(text, mine = false) {
+    function appendMiniChat(text, mine = false, senderName = null) {
       const line = document.createElement('div');
       line.className = `mini-chat-line ${mine ? 'mine' : 'opp'}`;
-      line.textContent = mine ? `${isAr() ? 'أنت' : 'You'}: ${text}` : `${isAr() ? 'الخصم' : 'Opp'}: ${text}`;
+      const prefix = mine ? (isAr() ? 'أنت' : 'You') : senderName || (isAr() ? 'لاعب' : 'Player');
+      line.textContent = `${prefix}: ${text}`;
       dom.cardMiniChatLog.appendChild(line);
       while (dom.cardMiniChatLog.children.length > 25) {
         dom.cardMiniChatLog.firstChild.remove();
@@ -136,6 +147,43 @@
       }
     }
 
+    function renderWaitingRoom(w) {
+      state.waitingData = w;
+      dom.cardArenaWaitingBox.classList.remove('hidden');
+      dom.cardTableBoard.classList.add('hidden');
+      dom.cardArenaGameTitle.textContent = gameDisplayName(w.gameType, w.maxPlayers);
+
+      const joined = (w.players || []).length;
+      dom.cardArenaOpponentLabel.textContent = `${t('seatsFilledLabel')} ${joined} / ${w.maxPlayers}`;
+      dom.cardArenaWaitingText.textContent = isAr()
+        ? `⏳ بانتظار اكتمال الطاولة (${joined} من ${w.maxPlayers} لاعبين)...`
+        : `⏳ Waiting for players to fill the table (${joined} / ${w.maxPlayers})...`;
+
+      if (dom.cardWaitingSeatsList) {
+        dom.cardWaitingSeatsList.replaceChildren();
+        dom.cardWaitingSeatsList.classList.remove('hidden');
+        for (let i = 0; i < w.maxPlayers; i += 1) {
+          const p = w.players && w.players[i];
+          const pill = document.createElement('span');
+          pill.className = `waiting-seat-pill${p ? ' filled' : ''}`;
+          pill.textContent = p
+            ? `${(p.country && p.country.flag) || '🌍'} ${p.displayName}`
+            : isAr()
+              ? `مقعد ${i + 1} (شاغر)`
+              : `Seat ${i + 1} (Open)`;
+          dom.cardWaitingSeatsList.appendChild(pill);
+        }
+      }
+
+      if (w.inviteCode && dom.cardInviteLinkBox && dom.cardInviteLinkInput) {
+        const shareUrl = `${window.location.origin}/?shadda=${encodeURIComponent(w.inviteCode)}`;
+        dom.cardInviteLinkInput.value = shareUrl;
+        dom.cardInviteLinkBox.classList.remove('hidden');
+      } else if (dom.cardInviteLinkBox) {
+        dom.cardInviteLinkBox.classList.add('hidden');
+      }
+    }
+
     function renderTable() {
       const data = state.tableData;
       if (!data || !data.state) return;
@@ -144,28 +192,50 @@
       dom.cardArenaWaitingBox.classList.add('hidden');
       dom.cardTableBoard.classList.remove('hidden');
 
-      dom.cardArenaGameTitle.textContent = gameDisplayName(data.gameType);
-      const oppCountryName = window.I18n ? window.I18n.countryName(data.opponent.country) : '';
-      const oppFlag = (data.opponent.country && data.opponent.country.flag) || '🌍';
-      dom.cardArenaOpponentLabel.textContent = `${oppFlag} ${data.opponent.displayName} (${oppCountryName})`;
-      dom.cardOppInfoBadge.textContent = `${oppFlag} ${data.opponent.displayName} • ${g.opponentCardCount ?? 0} 🃏`;
+      dom.cardArenaGameTitle.textContent = gameDisplayName(data.gameType, data.maxPlayers);
+      if (data.maxPlayers === 4) {
+        dom.cardArenaOpponentLabel.textContent = isAr()
+          ? `طاولة رباعية (4 لاعبين) • الجولة ${g.roundNumber || 1}`
+          : `4-Player Table • Round ${g.roundNumber || 1}`;
+      } else {
+        const oppCountryName = window.I18n ? window.I18n.countryName(data.opponent.country) : '';
+        const oppFlag = (data.opponent.country && data.opponent.country.flag) || '🌍';
+        dom.cardArenaOpponentLabel.textContent = `${oppFlag} ${data.opponent.displayName} (${oppCountryName})`;
+      }
 
       // Score pill
       if (data.gameType === 'latsh') {
-        dom.cardArenaScorePill.textContent = `${isAr() ? 'لطشات' : 'Tricks'}: ${g.yourTricks}-${g.opponentTricks} | ${isAr() ? 'النقاط' : 'Score'}: ${g.yourScore}-${g.opponentScore}`;
+        const lbl = data.maxPlayers === 4 ? (isAr() ? 'فريقك' : 'Your Team') : (isAr() ? 'لطشات' : 'Tricks');
+        dom.cardArenaScorePill.textContent = `${lbl}: ${g.yourTricks}-${g.opponentTricks} | ${isAr() ? 'النقاط' : 'Score'}: ${g.yourScore}-${g.opponentScore}`;
       } else if (data.gameType === 'pinakol') {
         dom.cardArenaScorePill.textContent = `${isAr() ? 'الجولة' : 'R'}${g.roundNumber} • ${isAr() ? 'نقاطك' : 'You'} ${g.yourScore} — ${g.opponentScore}`;
       } else {
         dom.cardArenaScorePill.textContent = `${isAr() ? 'نقاطك' : 'You'} ${g.yourScore ?? 0} — ${g.opponentScore ?? 0}`;
       }
 
-      // Opponent card backs
-      dom.cardOppBacks.replaceChildren();
-      const oppCnt = Math.min(13, Number(g.opponentCardCount) || 0);
-      for (let i = 0; i < oppCnt; i += 1) {
-        const back = document.createElement('span');
-        back.className = 'jw-back';
-        dom.cardOppBacks.appendChild(back);
+      // Render all other seated players (1 opponent in 2P, or 3 players including Partner in 4P!)
+      if (dom.cardOtherSeatsRow) {
+        dom.cardOtherSeatsRow.replaceChildren();
+        const others = g.otherSeats || [];
+        others.forEach((seat) => {
+          const cardBox = document.createElement('div');
+          cardBox.className = `felt-seat-card${seat.isTurn ? ' is-active-turn' : ''}${seat.isTeammate ? ' is-partner' : ''}`;
+
+          const flag = (seat.country && seat.country.flag) || '🌍';
+          const nameLine = document.createElement('div');
+          nameLine.className = 'felt-seat-name';
+          nameLine.textContent = `${flag} ${seat.displayName}`;
+          cardBox.appendChild(nameLine);
+
+          const metaLine = document.createElement('div');
+          metaLine.className = 'felt-seat-meta';
+          const partnerTag = seat.isTeammate ? `${t('partnerBadge')} • ` : '';
+          const turnDot = seat.isTurn ? '🟢 ' : '';
+          metaLine.textContent = `${turnDot}${partnerTag}🃏 ${seat.cardCount}`;
+          cardBox.appendChild(metaLine);
+
+          dom.cardOtherSeatsRow.appendChild(cardBox);
+        });
       }
 
       // Status strip & Rematch button
@@ -196,7 +266,7 @@
       dom.cardMeldsTray.replaceChildren();
       dom.cardMyHand.replaceChildren();
 
-      // === 1. LATSH RENDER ===
+      // === 1. LATSH RENDER (2P & 4P) ===
       if (data.gameType === 'latsh') {
         if (g.isYourTrumpChoice) {
           dom.cardTrumpPicker.classList.remove('hidden');
@@ -211,7 +281,7 @@
           wrap.className = 'trick-slot';
           const lbl = document.createElement('span');
           lbl.className = 'trick-owner';
-          lbl.textContent = item.isMine ? (isAr() ? 'أنت' : 'You') : (isAr() ? 'الخصم' : 'Opp');
+          lbl.textContent = item.isMine ? (isAr() ? 'أنت' : 'You') : (isAr() ? item.nameAr || item.name : item.name);
           wrap.appendChild(lbl);
           wrap.appendChild(makePlayingCardEl(item.card, { clickable: false }));
           dom.cardCenterCards.appendChild(wrap);
@@ -229,15 +299,13 @@
         return;
       }
 
-      // === 2. PINAKOL (HAND RUMMY) RENDER ===
+      // === 2. PINAKOL (HAND RUMMY 2P & 4P) RENDER ===
       if (data.gameType === 'pinakol') {
-        // Keep only still-valid selections
         const handIds = new Set((g.yourHand || []).map((c) => c.id));
         for (const id of Array.from(state.selectedPinakolIds)) {
           if (!handIds.has(id)) state.selectedPinakolIds.delete(id);
         }
 
-        // Stock pile + Discard pile in center
         const stockBtn = document.createElement('button');
         stockBtn.type = 'button';
         stockBtn.className = `jw-pile-card${g.canDraw ? ' is-ready' : ''}`;
@@ -255,11 +323,7 @@
           );
         }
 
-        // Table Melds
-        const allMelds = [
-          ...(g.opponentMelds || []).map((m) => ({ ...m, owner: isAr() ? 'الخصم' : 'Opp' })),
-          ...(g.yourMelds || []).map((m) => ({ ...m, owner: isAr() ? 'أنت' : 'You' }))
-        ];
+        const allMelds = g.allMelds || [];
         if (allMelds.length) {
           dom.cardMeldsTray.classList.remove('hidden');
           allMelds.forEach((m) => {
@@ -267,14 +331,13 @@
             grp.className = 'meld-group';
             const tag = document.createElement('span');
             tag.className = 'meld-tag';
-            tag.textContent = `${m.owner}:`;
+            tag.textContent = `${m.isMine ? (isAr() ? 'أنت' : 'You') : m.ownerName}:`;
             grp.appendChild(tag);
             m.cards.forEach((c) => grp.appendChild(makePlayingCardEl(c, { clickable: false, small: true })));
             dom.cardMeldsTray.appendChild(grp);
           });
         }
 
-        // Pinakol action controls
         dom.cardPinakolControls.classList.remove('hidden');
         dom.cardDrawDeckBtn.disabled = !g.canDraw;
         dom.cardTakeDiscardBtn.disabled = !g.canDraw || !g.topDiscard;
@@ -288,11 +351,8 @@
               clickable: Boolean(g.canPlayOrDiscard),
               selected: isSel,
               onClick: () => {
-                if (state.selectedPinakolIds.has(card.id)) {
-                  state.selectedPinakolIds.delete(card.id);
-                } else {
-                  state.selectedPinakolIds.add(card.id);
-                }
+                if (state.selectedPinakolIds.has(card.id)) state.selectedPinakolIds.delete(card.id);
+                else state.selectedPinakolIds.add(card.id);
                 renderTable();
               }
             })
@@ -333,35 +393,95 @@
       });
     }
 
-    function openArenaWaiting(gameType) {
-      const socket = getSocket();
-      if (!socket) {
-        showToast(isAr() ? 'جاري تجهيز الاتصال...' : 'Connecting...');
-        return;
-      }
+    function prepareArenaShell(gameType, maxPlayers) {
       state.inArena = true;
       state.activeGameType = gameType;
       state.tableData = null;
+      state.waitingData = null;
       state.selectedPinakolIds.clear();
       state.mutualStatus = 'idle';
       updateMutualBtn(false);
       dom.cardMiniChatLog.replaceChildren();
-      dom.cardArenaGameTitle.textContent = gameDisplayName(gameType);
+      dom.cardArenaGameTitle.textContent = gameDisplayName(gameType, maxPlayers);
       dom.cardArenaOpponentLabel.textContent = t('cardSearching');
       dom.cardArenaScorePill.textContent = '0 — 0';
       dom.cardArenaWaitingBox.classList.remove('hidden');
       dom.cardTableBoard.classList.add('hidden');
       dom.cardRematchBtn.classList.add('hidden');
-
+      if (dom.cardInviteLinkBox) dom.cardInviteLinkBox.classList.add('hidden');
+      if (dom.cardWaitingSeatsList) dom.cardWaitingSeatsList.classList.add('hidden');
       if (onEnterArena) onEnterArena();
       dom.cardArenaView.classList.remove('hidden');
+    }
 
-      socket.emit('card_join_queue', { gameType }, (res) => {
+    function joinRandomQueue(gameType) {
+      const socket = getSocket();
+      if (!socket) {
+        showToast(isAr() ? 'جاري تجهيز الاتصال...' : 'Connecting...');
+        return;
+      }
+      const maxPlayers = gameType === 'basra' ? 2 : state.selectedMaxPlayers;
+      prepareArenaShell(gameType, maxPlayers);
+      dom.cardArenaWaitingText.textContent = isAr()
+        ? `🔍 جاري البحث عن ${maxPlayers} لاعبين في ${gameDisplayName(gameType, maxPlayers)}...`
+        : `🔍 Searching for ${maxPlayers} players in ${gameDisplayName(gameType, maxPlayers)}...`;
+
+      socket.emit('card_join_queue', { gameType, maxPlayers }, (res) => {
         if (res && !res.ok) {
           showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr);
           leaveArenaToHome();
         }
       });
+    }
+
+    function createPrivateInviteRoom(gameType) {
+      const socket = getSocket();
+      if (!socket) {
+        showToast(isAr() ? 'جاري تجهيز الاتصال...' : 'Connecting...');
+        return;
+      }
+      const maxPlayers = gameType === 'basra' ? 2 : state.selectedMaxPlayers;
+      prepareArenaShell(gameType, maxPlayers);
+
+      socket.emit('card_create_private_table', { gameType, maxPlayers }, (res) => {
+        if (!res || !res.ok) {
+          showToast(isAr() ? (res && res.errorAr) || 'تعذر إنشاء الطاولة.' : (res && res.errorEn) || 'Could not create table.');
+          leaveArenaToHome();
+          return;
+        }
+        if (res.table) renderWaitingRoom(res.table);
+      });
+    }
+
+    function joinPrivateByCode(code) {
+      const socket = getSocket();
+      if (!socket || !code) return;
+      prepareArenaShell('latsh', 4);
+      socket.emit('card_join_private_table', { code }, (res) => {
+        if (!res || !res.ok) {
+          showToast(isAr() ? (res && res.errorAr) || 'رابط الدعوة منتهي.' : (res && res.errorEn) || 'Invite link expired.', 5000);
+          leaveArenaToHome(true);
+          return;
+        }
+        if (!res.started && res.table) {
+          renderWaitingRoom(res.table);
+        }
+      });
+    }
+
+    function checkUrlInviteOnConnect() {
+      if (state.urlInviteHandled) return;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get('shadda');
+        if (code && /^[a-zA-Z0-9]{4,10}$/.test(code.trim())) {
+          state.urlInviteHandled = true;
+          window.history.replaceState({}, document.title, window.location.pathname);
+          joinPrivateByCode(code.trim().toUpperCase());
+        }
+      } catch {
+        // ignore URL parsing errors
+      }
     }
 
     function leaveArenaToHome(skipEmit = false) {
@@ -371,6 +491,7 @@
       }
       state.inArena = false;
       state.tableData = null;
+      state.waitingData = null;
       state.selectedPinakolIds.clear();
       state.mutualStatus = 'idle';
       dom.cardArenaView.classList.add('hidden');
@@ -378,9 +499,21 @@
     }
 
     function wireSocketEvents(socket) {
+      socket.on('connect', () => {
+        checkUrlInviteOnConnect();
+      });
+
+      socket.on('card_table_waiting', (waitingPayload) => {
+        if (!state.inArena) {
+          prepareArenaShell(waitingPayload.gameType, waitingPayload.maxPlayers);
+        }
+        renderWaitingRoom(waitingPayload);
+      });
+
       socket.on('card_match_started', (data) => {
         state.inArena = true;
         state.tableData = data;
+        state.waitingData = null;
         state.activeGameType = data.gameType;
         state.selectedPinakolIds.clear();
         state.mutualStatus = data.isFriendMatch ? 'linked' : 'idle';
@@ -407,13 +540,18 @@
         dom.cardRematchBtn.classList.add('hidden');
       });
 
-      socket.on('card_rematch_requested', () => {
-        showToast(isAr() ? '🔄 الخصم يطلب جولة شدّة جديدة! اضغط «جولة جديدة».' : '🔄 Opponent wants a Next Round! Click «Next Round».', 4500);
+      socket.on('card_rematch_requested', ({ votesCount, needed } = {}) => {
+        showToast(
+          isAr()
+            ? `🔄 طلب جولة جديدة (${votesCount || 1}/${needed || 2}) — اضغط «جولة جديدة» للموافقة.`
+            : `🔄 Next Round requested (${votesCount || 1}/${needed || 2}) — click «Next Round» to join!`,
+          4500
+        );
       });
 
-      socket.on('card_chat_receive', ({ text }) => {
+      socket.on('card_chat_receive', ({ senderName, text }) => {
         if (!state.inArena || !text) return;
-        appendMiniChat(text, false);
+        appendMiniChat(text, false, senderName);
         if (window.ChatAudio) window.ChatAudio.playMessage();
       });
 
@@ -436,7 +574,7 @@
         state.pendingInvite = inv;
         dom.cardInviteText.textContent = t('cardInvitePrompt', {
           name: inv.fromName,
-          game: gameDisplayName(inv.gameType)
+          game: gameDisplayName(inv.gameType, 2)
         });
         dom.cardInviteBanner.classList.remove('hidden');
         if (window.ChatAudio) window.ChatAudio.playMatch();
@@ -445,12 +583,23 @@
 
     function updateArenaCounts(counts) {
       if (dom.landingCardTablesCount && counts) {
-        const total = (counts.activeTables || 0) + (counts.latsh || 0) + (counts.pinakol || 0) + (counts.basra || 0);
+        const total = (counts.activeTables || 0) + (counts.waitingTotal || 0);
         dom.landingCardTablesCount.textContent = String(total);
       }
     }
 
     // --- DOM Event Bindings ---
+    if (dom.cardPlayerModeSwitcher) {
+      dom.cardPlayerModeSwitcher.querySelectorAll('.card-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedMaxPlayers = Number(btn.dataset.maxPlayers) === 2 ? 2 : 4;
+          dom.cardPlayerModeSwitcher.querySelectorAll('.card-mode-btn').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+    }
+
     if (dom.openCardLobbyBtn) {
       dom.openCardLobbyBtn.addEventListener('click', () => {
         dom.cardLobbyModal.classList.remove('hidden');
@@ -463,11 +612,51 @@
       dom.cardLobbyModal.addEventListener('click', (e) => {
         if (e.target === dom.cardLobbyModal) dom.cardLobbyModal.classList.add('hidden');
       });
-      dom.cardLobbyModal.querySelectorAll('[data-card-game]').forEach((btn) => {
+      dom.cardLobbyModal.querySelectorAll('[data-card-random]').forEach((btn) => {
         btn.addEventListener('click', () => {
           dom.cardLobbyModal.classList.add('hidden');
-          openArenaWaiting(btn.dataset.cardGame);
+          joinRandomQueue(btn.dataset.cardRandom);
         });
+      });
+      dom.cardLobbyModal.querySelectorAll('[data-card-invite]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          dom.cardLobbyModal.classList.add('hidden');
+          createPrivateInviteRoom(btn.dataset.cardInvite);
+        });
+      });
+    }
+
+    if (dom.copyCardInviteLinkBtn && dom.cardInviteLinkInput) {
+      dom.copyCardInviteLinkBtn.addEventListener('click', async () => {
+        const url = dom.cardInviteLinkInput.value;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast(t('inviteLinkCopied'), 4000);
+        } catch {
+          dom.cardInviteLinkInput.select();
+          showToast(url, 4000);
+        }
+      });
+    }
+
+    if (dom.shareCardInviteLinkBtn && dom.cardInviteLinkInput) {
+      dom.shareCardInviteLinkBtn.addEventListener('click', async () => {
+        const url = dom.cardInviteLinkInput.value;
+        const shareTitle = isAr() ? 'انضم لطاولة الشدّة معي!' : 'Join my Shadda card table!';
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: shareTitle, text: shareTitle, url });
+            return;
+          } catch {
+            // fallback to copy
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast(t('inviteLinkCopied'), 4000);
+        } catch {
+          showToast(url, 4000);
+        }
       });
     }
 
@@ -576,6 +765,8 @@
         if (state.inArena && state.tableData) {
           renderTable();
           updateMutualBtn(!dom.cardKeepInTouchBtn.disabled || state.mutualStatus !== 'idle');
+        } else if (state.inArena && state.waitingData) {
+          renderWaitingRoom(state.waitingData);
         }
       });
     }
@@ -584,6 +775,7 @@
       wireSocketEvents,
       updateArenaCounts,
       leaveArenaToHome,
+      checkUrlInviteOnConnect,
       isInArena: () => state.inArena
     };
   }

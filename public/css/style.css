@@ -3086,3 +3086,140 @@ html[dir="ltr"] .report-reason-btn {
     flex-wrap: wrap;
   }
 }
+
+/* ================= v5.6: 4-Player Shadda Seats, Invite Link Box & Hero Visits ================= */
+.hero-visits-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(34, 211, 238, 0.13);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.card-mode-switcher {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.card-mode-btn {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.78);
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.card-mode-btn.active {
+  background: linear-gradient(135deg, #059669, #0891b2);
+  border-color: transparent;
+  color: #ffffff;
+}
+.cg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+.cg-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  width: 100%;
+}
+.cg-actions button { flex: 1 1 130px; }
+
+.card-waiting-seats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.waiting-seat-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px dashed rgba(255, 255, 255, 0.28);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.waiting-seat-pill.filled {
+  background: rgba(16, 185, 129, 0.24);
+  border-style: solid;
+  border-color: #34d399;
+  color: #ecfdf5;
+}
+.card-invite-link-box {
+  width: 100%;
+  max-width: 480px;
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(9, 13, 24, 0.76);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.invite-link-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #a7f3d0;
+  line-height: 1.5;
+}
+.invite-link-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.invite-link-btns button { flex: 1; }
+
+.felt-seats-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+.felt-seat-card {
+  padding: 7px 12px;
+  border-radius: 13px;
+  background: rgba(9, 13, 24, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  min-width: 112px;
+  text-align: center;
+}
+.felt-seat-card.is-partner {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(6, 78, 59, 0.65);
+}
+.felt-seat-card.is-active-turn {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.35);
+}
+.felt-seat-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.felt-seat-meta {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+  margin-top: 2px;
+}

@@ -309,8 +309,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '5.5',
-        appLatestVersionCode: 10,
+        appLatestVersion: '5.6',
+        appLatestVersionCode: 11,
         appForceUpdate: false
       })
     });
@@ -514,15 +514,16 @@ test('Shadda Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules
   const { isValidMeld, createPinakolGame, drawPinakolCard, discardPinakolCard } = require('../src/games/pinakolEngine');
   const { CardArenaManager } = require('../src/games/cardArena');
 
-  // 1. Latsh: trump choice + follow-suit + trick play
-  const lg = createLatshGame('s1', 's2');
-  assert.equal(lg.hands.p1.length, 13);
-  assert.equal(lg.hands.p2.length, 13);
-  assert.equal(chooseLatshTrump(lg, 's1', '♠').ok, true);
-  assert.equal(lg.trumpSuit, '♠');
-  assert.equal(playLatshCard(lg, 's1', lg.hands.p1[0].id).ok, true);
+  // 1. Latsh 4-Player (2v2 Teams, 13 cards each = 52 total)
+  const lg4 = createLatshGame(['s1', 's2', 's3', 's4']);
+  assert.equal(lg4.numPlayers, 4);
+  assert.equal(lg4.hands[0].length, 13);
+  assert.equal(lg4.hands[3].length, 13);
+  assert.equal(chooseLatshTrump(lg4, 's1', '♠').ok, true);
+  assert.equal(playLatshCard(lg4, 's1', lg4.hands[0][0].id).ok, true);
+  assert.equal(lg4.turnIdx, 1);
 
-  // 2. Pinakol: sets, runs with Jokers, draw + discard cycle
+  // 2. Pinakol 4-Player (double deck + 4 Jokers, 10 cards each) + sets & runs with Jokers
   assert.equal(
     isValidMeld([
       { rank: '7', suit: '♠', val: 7, isJoker: false },
@@ -539,18 +540,23 @@ test('Shadda Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules
     ]).valid,
     true
   );
-  const pg = createPinakolGame('s1', 's2');
-  assert.equal(pg.hands.p1.length, 10);
-  assert.equal(drawPinakolCard(pg, 's1', 'stock').ok, true);
-  assert.equal(pg.hands.p1.length, 11);
-  assert.equal(discardPinakolCard(pg, 's1', pg.hands.p1[0].id).ok, true);
-  assert.equal(pg.turn, 'p2');
+  const pg4 = createPinakolGame(['s1', 's2', 's3', 's4']);
+  assert.equal(pg4.numPlayers, 4);
+  assert.equal(pg4.hands[0].length, 10);
+  assert.equal(drawPinakolCard(pg4, 's1', 'stock').ok, true);
+  assert.equal(pg4.hands[0].length, 11);
+  assert.equal(discardPinakolCard(pg4, 's1', pg4.hands[0][0].id).ok, true);
+  assert.equal(pg4.turnIdx, 1);
 
-  // 3. CardArenaManager matchmaking + rematch
+  // 3. CardArenaManager 4-Player Private Invite Link (?shadda=CODE) flow
   const arena = new CardArenaManager();
-  const q1 = arena.enqueueOrMatch('latsh', { socketId: 'a1', ipHash: 'h1', displayName: 'A', country: { code: 'JO', flag: '🇯🇴' } });
-  assert.equal(q1.matched, false);
-  const q2 = arena.enqueueOrMatch('latsh', { socketId: 'a2', ipHash: 'h2', displayName: 'B', country: { code: 'US', flag: '🇺🇸' } });
-  assert.equal(q2.matched, true);
+  const created = arena.createPrivateLinkTable('latsh', 4, { socketId: 'p1', ipHash: 'h1', displayName: 'P1', country: { code: 'JO', flag: '🇯🇴' } });
+  assert.equal(created.ok, true);
+  assert.equal(created.table.inviteCode.length, 6);
+  assert.equal(arena.joinPrivateLinkTable(created.table.inviteCode, { socketId: 'p2', ipHash: 'h2', displayName: 'P2', country: { code: 'US', flag: '🇺🇸' } }).started, false);
+  assert.equal(arena.joinPrivateLinkTable(created.table.inviteCode, { socketId: 'p3', ipHash: 'h3', displayName: 'P3', country: { code: 'GB', flag: '🇬🇧' } }).started, false);
+  const fourth = arena.joinPrivateLinkTable(created.table.inviteCode, { socketId: 'p4', ipHash: 'h4', displayName: 'P4', country: { code: 'SA', flag: '🇸🇦' } });
+  assert.equal(fourth.ok, true);
+  assert.equal(fourth.started, true);
   assert.equal(arena.getQueueCounts().activeTables, 1);
 });

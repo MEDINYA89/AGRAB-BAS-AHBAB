@@ -1,15 +1,8 @@
 'use strict';
 
 /**
- * محرك لعبة «لطش / حكم ثنائي» (Shadda Tarneeb / Latsh 2-Player) — موثّق بالكامل في الخادم
+ * محرك لعبة «لطش / حكم» (Shadda Latsh / Tarneeb — يدعم اللعب الثنائي 2P والرباعي 4P بفريقين 2 ضد 2)
  * جميع الحقوق محفوظة © 2026 Aghrab Global — برمجة وتطوير معاذ مبارك
- *
- * القواعد:
- * - 52 ورقة: لكل لاعب 13 ورقة في الجولة (جولة سريعة وممتعة من 13 لطشة)
- * - مرحلة اختيار الحكم (Trump Suit): يختار اللاعب البادئ نوع الحكم (♠ ♥ ♦ ♣) من أوراقه
- * - التزام النوع إلزامي (Follow Suit): إذا كان لديك من نوع الورقة المفتوحة يجب اللعب منها
- * - إذا لم يكن لديك، يمكنك القطع بورقة حكم (Trump) أو رمي أي ورقة
- * - الفائز بأكبر عدد لطشات من 13 يكسب نقاط الفارق + نقاطه التراكمية
  */
 
 const crypto = require('crypto');
@@ -63,49 +56,71 @@ function sortHand(hand) {
   });
 }
 
-function createLatshGame(p1SocketId, p2SocketId, prevMatch = null) {
+/**
+ * @param {string[]} playerSocketIds - مصفوفة من 2 أو 4 لاعبين (في الرباعي: مقعد 0 و2 = فريق A، مقعد 1 و3 = فريق B)
+ */
+function createLatshGame(playerSocketIds, prevMatch = null) {
+  // توافق مع الاستدعاء القديم (p1, p2)
+  const seats = Array.isArray(playerSocketIds)
+    ? playerSocketIds.slice()
+    : [playerSocketIds, prevMatch];
+  const prev = Array.isArray(playerSocketIds) ? prevMatch : null;
+
+  const numPlayers = seats.length === 4 ? 4 : 2;
   const deck = createShuffledDeck();
-  const hand1 = sortHand(deck.splice(0, 13));
-  const hand2 = sortHand(deck.splice(0, 13));
-  const roundNumber = prevMatch ? prevMatch.roundNumber + 1 : 1;
-  const starter = roundNumber % 2 === 1 ? 'p1' : 'p2';
+  const hands = [];
+  for (let i = 0; i < numPlayers; i += 1) {
+    hands.push(sortHand(deck.splice(0, 13)));
+  }
+
+  const roundNumber = prev ? prev.roundNumber + 1 : 1;
+  const starterIdx = (roundNumber - 1) % numPlayers;
 
   return {
     gameId: crypto.randomBytes(6).toString('hex'),
     gameType: 'latsh',
-    players: { p1: p1SocketId, p2: p2SocketId },
+    numPlayers,
+    seats, // index 0..numPlayers-1 -> socketId
     roundNumber,
     phase: 'choose_trump', // 'choose_trump' | 'playing' | 'round_over'
     trumpSuit: null,
-    trumpChooser: starter,
-    turn: starter,
-    hands: { p1: hand1, p2: hand2 },
-    currentTrick: [], // [{ side, card }]
-    lastTrick: null, // { cards: [{ side, card }], winnerSide }
-    tricksWon: { p1: 0, p2: 0 },
-    matchScore: prevMatch
-      ? { p1: prevMatch.matchScore.p1, p2: prevMatch.matchScore.p2 }
-      : { p1: 0, p2: 0 },
-    roundWinner: null, // 'p1' | 'p2'
-    lastEventAr: 'جولة جديدة! اختر نوع الحكم (♠ ♥ ♦ ♣) لبدء اللطش.',
-    lastEventEn: 'New round! Choose the Trump suit (♠ ♥ ♦ ♣) to begin.'
+    trumpChooserIdx: starterIdx,
+    turnIdx: starterIdx,
+    hands, // Array<Card[]>
+    currentTrick: [], // [{ seatIdx, card }]
+    lastTrick: null, // { cards: [{ seatIdx, card }], winnerIdx, winnerTeam }
+    tricksWon: { teamA: 0, teamB: 0 }, // teamA = even seats (0, 2), teamB = odd seats (1, 3)
+    matchScore: prev
+      ? { teamA: prev.matchScore.teamA, teamB: prev.matchScore.teamB }
+      : { teamA: 0, teamB: 0 },
+    roundWinnerTeam: null, // 'teamA' | 'teamB'
+    lastEventAr:
+      numPlayers === 4
+        ? 'جولة لطش رباعية جديدة (فريقان 2 ضد 2)! اختر نوع الحكم (♠ ♥ ♦ ♣).'
+        : 'جولة لطش جديدة! اختر نوع الحكم (♠ ♥ ♦ ♣) لبدء اللعب.',
+    lastEventEn:
+      numPlayers === 4
+        ? 'New 4-player Latsh round (2v2 Teams)! Pick the Trump suit (♠ ♥ ♦ ♣).'
+        : 'New Latsh round! Choose the Trump suit (♠ ♥ ♦ ♣) to begin.'
   };
 }
 
-function getSide(game, socketId) {
-  if (game.players.p1 === socketId) return 'p1';
-  if (game.players.p2 === socketId) return 'p2';
-  return null;
+function teamOfSeat(seatIdx) {
+  return seatIdx % 2 === 0 ? 'teamA' : 'teamB';
+}
+
+function getSeatIdx(game, socketId) {
+  return game.seats.indexOf(socketId);
 }
 
 function chooseLatshTrump(game, socketId, suit) {
-  const side = getSide(game, socketId);
-  if (!side) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
+  const seatIdx = getSeatIdx(game, socketId);
+  if (seatIdx === -1) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
   if (game.phase !== 'choose_trump') {
     return { errorAr: 'تم اختيار الحكم بالفعل.', errorEn: 'Trump suit was already chosen.' };
   }
-  if (game.trumpChooser !== side) {
-    return { errorAr: 'بانتظار الخصم لاختيار الحكم.', errorEn: 'Waiting for opponent to pick Trump.' };
+  if (game.trumpChooserIdx !== seatIdx) {
+    return { errorAr: 'بانتظار اللاعب البادئ لاختيار الحكم.', errorEn: 'Waiting for the starter to pick Trump.' };
   }
   if (!SUITS.includes(suit)) {
     return { errorAr: 'نوع حكم غير صالح.', errorEn: 'Invalid suit.' };
@@ -113,23 +128,23 @@ function chooseLatshTrump(game, socketId, suit) {
 
   game.trumpSuit = suit;
   game.phase = 'playing';
-  game.turn = side;
+  game.turnIdx = seatIdx;
   game.lastEventAr = `تم اعتماد الحكم (${suit})! ابدأ اللطشة الأولى.`;
   game.lastEventEn = `Trump set to (${suit})! Play the opening card.`;
   return { ok: true };
 }
 
 function playLatshCard(game, socketId, cardId) {
-  const side = getSide(game, socketId);
-  if (!side) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
+  const seatIdx = getSeatIdx(game, socketId);
+  if (seatIdx === -1) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
   if (game.phase !== 'playing') {
     return { errorAr: 'اختر الحكم أولاً أو ابدأ جولة جديدة.', errorEn: 'Choose trump first or start a new round.' };
   }
-  if (game.turn !== side) {
+  if (game.turnIdx !== seatIdx) {
     return { errorAr: 'ليس دورك الآن!', errorEn: 'Not your turn!' };
   }
 
-  const hand = game.hands[side];
+  const hand = game.hands[seatIdx];
   const idx = hand.findIndex((c) => c.id === cardId);
   if (idx === -1) {
     return { errorAr: 'هذه الورقة ليست في يدك.', errorEn: 'Card not found in your hand.' };
@@ -137,8 +152,8 @@ function playLatshCard(game, socketId, cardId) {
 
   const card = hand[idx];
 
-  // تطبيق قاعدة الالتزام بنوع الورقة المفتوحة (Follow Suit)
-  if (game.currentTrick.length === 1) {
+  // إلزامية اتباع نوع الورقة المفتوحة (Follow Suit)
+  if (game.currentTrick.length > 0) {
     const leadSuit = game.currentTrick[0].card.suit;
     const hasLeadSuit = hand.some((c) => c.suit === leadSuit);
     if (hasLeadSuit && card.suit !== leadSuit) {
@@ -150,99 +165,129 @@ function playLatshCard(game, socketId, cardId) {
   }
 
   hand.splice(idx, 1);
-  game.currentTrick.push({ side, card });
+  game.currentTrick.push({ seatIdx, card });
 
-  const otherSide = side === 'p1' ? 'p2' : 'p1';
-
-  if (game.currentTrick.length === 1) {
-    game.turn = otherSide;
-    game.lastEventAr = `لُعبت الورقة ${card.id} — بانتظار رد الخصم.`;
-    game.lastEventEn = `Played ${card.id} — waiting for opponent.`;
+  if (game.currentTrick.length < game.numPlayers) {
+    game.turnIdx = (seatIdx + 1) % game.numPlayers;
+    game.lastEventAr = `لُعبت الورقة ${card.id} — بانتظار اللاعب التالي.`;
+    game.lastEventEn = `Played ${card.id} — next player's turn.`;
     return { ok: true };
   }
 
-  // حسم اللطشة بين الورقتين
-  const [first, second] = game.currentTrick;
-  const leadSuit = first.card.suit;
-  let winnerSide = first.side;
-
-  if (second.card.suit === first.card.suit) {
-    if (second.card.power > first.card.power) {
-      winnerSide = second.side;
+  // حسم اللطشة بين جميع أوراق الطاولة (2 أو 4)
+  const leadSuit = game.currentTrick[0].card.suit;
+  let best = game.currentTrick[0];
+  for (let i = 1; i < game.currentTrick.length; i += 1) {
+    const cur = game.currentTrick[i];
+    const bestIsTrump = best.card.suit === game.trumpSuit;
+    const curIsTrump = cur.card.suit === game.trumpSuit;
+    if (curIsTrump && !bestIsTrump) {
+      best = cur;
+    } else if (curIsTrump && bestIsTrump && cur.card.power > best.card.power) {
+      best = cur;
+    } else if (!bestIsTrump && cur.card.suit === leadSuit && cur.card.power > best.card.power) {
+      best = cur;
     }
-  } else if (second.card.suit === game.trumpSuit) {
-    winnerSide = second.side;
   }
 
-  game.tricksWon[winnerSide] += 1;
+  const winnerIdx = best.seatIdx;
+  const winnerTeam = teamOfSeat(winnerIdx);
+  game.tricksWon[winnerTeam] += 1;
   game.lastTrick = {
-    cards: [first, second],
-    winnerSide
+    cards: game.currentTrick.slice(),
+    winnerIdx,
+    winnerTeam
   };
   game.currentTrick = [];
-  game.turn = winnerSide;
+  game.turnIdx = winnerIdx;
 
-  const cutWithTrump = second.card.suit === game.trumpSuit && leadSuit !== game.trumpSuit;
+  const cutWithTrump = best.card.suit === game.trumpSuit && leadSuit !== game.trumpSuit;
   game.lastEventAr = cutWithTrump
-    ? `⚡ قطع بالحكم (${second.card.id}) وربح اللطشة!`
-    : `✨ حُسمت اللطشة (${first.card.id} مقابل ${second.card.id}).`;
+    ? `⚡ قطع بالحكم (${best.card.id}) وربح اللطشة!`
+    : `✨ حُسمت اللطشة بورقة (${best.card.id}).`;
   game.lastEventEn = cutWithTrump
-    ? `⚡ Trumped with ${second.card.id} and won the trick!`
-    : `✨ Trick won (${first.card.id} vs ${second.card.id}).`;
+    ? `⚡ Trumped with ${best.card.id} and won the trick!`
+    : `✨ Trick won with ${best.card.id}.`;
 
-  // هل انتهت جميع الـ 13 لطشة؟
-  if (game.hands.p1.length === 0 && game.hands.p2.length === 0) {
+  // نهاية الجولة بعد 13 لطشة
+  if (game.hands.every((h) => h.length === 0)) {
     game.phase = 'round_over';
-    game.roundWinner = game.tricksWon.p1 > game.tricksWon.p2 ? 'p1' : 'p2';
-    game.matchScore.p1 += game.tricksWon.p1;
-    game.matchScore.p2 += game.tricksWon.p2;
-    game.lastEventAr = `🏆 انتهت الجولة ${game.roundNumber}! النتيجة: ${game.tricksWon.p1} - ${game.tricksWon.p2}`;
-    game.lastEventEn = `🏆 Round ${game.roundNumber} finished! Tricks: ${game.tricksWon.p1} - ${game.tricksWon.p2}`;
+    game.roundWinnerTeam = game.tricksWon.teamA >= game.tricksWon.teamB ? 'teamA' : 'teamB';
+    game.matchScore.teamA += game.tricksWon.teamA;
+    game.matchScore.teamB += game.tricksWon.teamB;
+    game.lastEventAr = `🏆 انتهت الجولة ${game.roundNumber}! النتيجة: ${game.tricksWon.teamA} - ${game.tricksWon.teamB}`;
+    game.lastEventEn = `🏆 Round ${game.roundNumber} finished! Tricks: ${game.tricksWon.teamA} - ${game.tricksWon.teamB}`;
   }
 
   return { ok: true };
 }
 
-function buildLatshStateForSide(game, side) {
-  const other = side === 'p1' ? 'p2' : 'p1';
-  const myHand = game.hands[side];
-  const leadSuit = game.currentTrick.length === 1 ? game.currentTrick[0].card.suit : null;
+function buildLatshStateForSeat(game, seatIdx, playersMeta = []) {
+  const myTeam = teamOfSeat(seatIdx);
+  const oppTeam = myTeam === 'teamA' ? 'teamB' : 'teamA';
+  const myHand = game.hands[seatIdx] || [];
+  const leadSuit = game.currentTrick.length > 0 ? game.currentTrick[0].card.suit : null;
   const mustFollowLead = Boolean(
-    leadSuit && game.turn === side && myHand.some((c) => c.suit === leadSuit)
+    leadSuit && game.turnIdx === seatIdx && myHand.some((c) => c.suit === leadSuit)
   );
+
+  const otherSeats = [];
+  for (let offset = 1; offset < game.numPlayers; offset += 1) {
+    const idx = (seatIdx + offset) % game.numPlayers;
+    const meta = playersMeta[idx] || {};
+    otherSeats.push({
+      seatIdx: idx,
+      displayName: meta.displayName || `Player ${idx + 1}`,
+      country: meta.country || { flag: '🌍', nameEn: 'Worldwide', nameAr: 'العالم' },
+      isTeammate: game.numPlayers === 4 && teamOfSeat(idx) === myTeam,
+      isTurn: game.phase === 'playing' && game.turnIdx === idx,
+      cardCount: (game.hands[idx] || []).length
+    });
+  }
+
+  const labelSeat = (idx) => {
+    if (idx === seatIdx) return { isMine: true, name: 'You', nameAr: 'أنت' };
+    const m = playersMeta[idx] || {};
+    return { isMine: false, name: m.displayName || `P${idx + 1}`, nameAr: m.displayName || `لاعب ${idx + 1}` };
+  };
 
   return {
     gameId: game.gameId,
     gameType: 'latsh',
+    numPlayers: game.numPlayers,
+    mySeatIdx: seatIdx,
+    myTeam,
     roundNumber: game.roundNumber,
     phase: game.phase,
     trumpSuit: game.trumpSuit,
-    isYourTrumpChoice: game.phase === 'choose_trump' && game.trumpChooser === side,
-    isYourTurn: game.phase === 'playing' && game.turn === side,
+    isYourTrumpChoice: game.phase === 'choose_trump' && game.trumpChooserIdx === seatIdx,
+    isYourTurn: game.phase === 'playing' && game.turnIdx === seatIdx,
     yourHand: myHand.map((c) => ({
       ...c,
       playable:
         game.phase === 'playing' &&
-        game.turn === side &&
+        game.turnIdx === seatIdx &&
         (!mustFollowLead || c.suit === leadSuit)
     })),
-    opponentCardCount: game.hands[other].length,
+    otherSeats,
+    opponentCardCount: otherSeats[0] ? otherSeats[0].cardCount : 0,
     currentTrick: game.currentTrick.map((t) => ({
-      isMine: t.side === side,
+      ...labelSeat(t.seatIdx),
+      seatIdx: t.seatIdx,
       card: t.card
     })),
     lastTrick: game.lastTrick
       ? {
-          cards: game.lastTrick.cards.map((t) => ({ isMine: t.side === side, card: t.card })),
-          youWon: game.lastTrick.winnerSide === side
+          cards: game.lastTrick.cards.map((t) => ({ ...labelSeat(t.seatIdx), seatIdx: t.seatIdx, card: t.card })),
+          youWon: game.lastTrick.winnerTeam === myTeam
         }
       : null,
-    yourTricks: game.tricksWon[side],
-    opponentTricks: game.tricksWon[other],
-    yourScore: game.matchScore[side],
-    opponentScore: game.matchScore[other],
-    roundWinner: game.roundWinner
-      ? game.roundWinner === side
+    yourTricks: game.tricksWon[myTeam],
+    opponentTricks: game.tricksWon[oppTeam],
+    yourScore: game.matchScore[myTeam],
+    opponentScore: game.matchScore[oppTeam],
+    roundWinner: game.roundWinnerTeam
+      ? game.roundWinnerTeam === myTeam
         ? 'you'
         : 'opponent'
       : null,
@@ -256,5 +301,5 @@ module.exports = {
   createLatshGame,
   chooseLatshTrump,
   playLatshCard,
-  buildLatshStateForSide
+  buildLatshStateForSeat
 };

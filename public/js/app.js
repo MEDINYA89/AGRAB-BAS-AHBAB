@@ -88,6 +88,7 @@
     langToggleBtn: document.getElementById('langToggleBtn'),
     onlineCount: document.getElementById('onlineCount'),
     totalVisitsCount: document.getElementById('totalVisitsCount'),
+    heroVisitsCount: document.getElementById('heroVisitsCount'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIcon: document.getElementById('soundIcon'),
 
@@ -599,8 +600,10 @@
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
       }
-      if (typeof totalVisits === 'number' && dom.totalVisitsCount) {
-        dom.totalVisitsCount.textContent = totalVisits.toLocaleString();
+      if (typeof totalVisits === 'number') {
+        const formatted = totalVisits.toLocaleString();
+        if (dom.totalVisitsCount) dom.totalVisitsCount.textContent = formatted;
+        if (dom.heroVisitsCount) dom.heroVisitsCount.textContent = formatted;
       }
       if (cardArenaCtrl && cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cardArenaCounts);
@@ -849,8 +852,10 @@
       if (typeof cfg.publicRoomCount === 'number') {
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
       }
-      if (typeof cfg.totalVisits === 'number' && dom.totalVisitsCount) {
-        dom.totalVisitsCount.textContent = cfg.totalVisits.toLocaleString();
+      if (typeof cfg.totalVisits === 'number') {
+        const formatted = cfg.totalVisits.toLocaleString();
+        if (dom.totalVisitsCount) dom.totalVisitsCount.textContent = formatted;
+        if (dom.heroVisitsCount) dom.heroVisitsCount.textContent = formatted;
       }
       if (cardArenaCtrl && cfg.cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cfg.cardArenaCounts);

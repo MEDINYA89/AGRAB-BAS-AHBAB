@@ -1,16 +1,8 @@
 'use strict';
 
 /**
- * محرك لعبة «بناكل / هاند ثنائي» (Shadda Hand / Pinakol Rummy 2-Player) — موثّق بالكامل في الخادم
+ * محرك لعبة «بناكل / هاند» (Shadda Hand / Pinakol Rummy — يدعم اللعب الثنائي 2P والرباعي 4P بمجموعتين + 4 جوكر)
  * جميع الحقوق محفوظة © 2026 Aghrab Global — برمجة وتطوير معاذ مبارك
- *
- * القواعد الكلاسيكية السريعة:
- * - 54 ورقة (52 ورقة + 2 جوكر 🃏)
- * - لكل لاعب 10 أوراق، وورقة مكشوفة على الأرض (Discard) والباقي في كومة السحب (Stock)
- * - دورك يتكون من:
- *   1) سحب ورقة من الكومة أو أخذ الورقة المكشوفة من الأرض
- *   2) (اختياري) تنزيل تشكيلة (3 أوراق فأكثر: نفس الرقم بأنواع مختلفة «مجموعة» أو متتالية من نفس النوع «سيريا»، والجوكر يكمل أي ورقة!)
- *   3) رمي ورقة على الأرض لإنهاء الدور — وإذا فرغت يدك تماماً تفوز بالجولة وتحصل على نقاط الأوراق المتبقية في يد الخصم!
  */
 
 const crypto = require('crypto');
@@ -32,23 +24,26 @@ const RANKS = [
   { rank: 'K', val: 13, points: 10 }
 ];
 
-function createRummyDeck() {
+function createRummyDeck(deckCount = 1) {
   const deck = [];
-  for (const suit of SUITS) {
-    for (const r of RANKS) {
-      deck.push({
-        id: `${r.rank}${suit}`,
-        rank: r.rank,
-        suit,
-        val: r.val,
-        points: r.points,
-        isJoker: false,
-        isRed: suit === '♥' || suit === '♦'
-      });
+  for (let d = 0; d < deckCount; d += 1) {
+    const suffix = deckCount > 1 ? `_${d + 1}` : '';
+    for (const suit of SUITS) {
+      for (const r of RANKS) {
+        deck.push({
+          id: `${r.rank}${suit}${suffix}`,
+          rank: r.rank,
+          suit,
+          val: r.val,
+          points: r.points,
+          isJoker: false,
+          isRed: suit === '♥' || suit === '♦'
+        });
+      }
     }
+    deck.push({ id: `JOKER1${suffix}`, rank: '🃏', suit: '★', val: 0, points: 25, isJoker: true, isRed: true });
+    deck.push({ id: `JOKER2${suffix}`, rank: '🃏', suit: '★', val: 0, points: 25, isJoker: true, isRed: false });
   }
-  deck.push({ id: 'JOKER1', rank: '🃏', suit: '★', val: 0, points: 25, isJoker: true, isRed: true });
-  deck.push({ id: 'JOKER2', rank: '🃏', suit: '★', val: 0, points: 25, isJoker: true, isRed: false });
 
   for (let i = deck.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -67,17 +62,13 @@ function sortHand(hand) {
   });
 }
 
-/**
- * التحقق من صحة تشكيلة (مجموعة Set أو سيريا Run) مع دعم كامل للجوكر
- */
 function isValidMeld(cards) {
   if (!Array.isArray(cards) || cards.length < 3) return { valid: false };
   const jokers = cards.filter((c) => c.isJoker);
   const normals = cards.filter((c) => !c.isJoker);
-
   if (normals.length === 0) return { valid: false };
 
-  // 1) فحص «المجموعة» (Set): 3 أو 4 أوراق بنفس الرقم وأنواع مختلفة
+  // Set (3–4 same rank, different suits)
   if (cards.length <= 4) {
     const rank = normals[0].rank;
     const allSameRank = normals.every((c) => c.rank === rank);
@@ -87,12 +78,11 @@ function isValidMeld(cards) {
     }
   }
 
-  // 2) فحص «السيريا / المتتالية» (Run): نفس النوع وأرقام متتالية (مع قبول A كـ 1 أو 14 مثل Q-K-A)
+  // Run (3+ consecutive same suit, Ace low or high, jokers fill gaps)
   const suit = normals[0].suit;
   if (normals.every((c) => c.suit === suit)) {
     const checkRunWithAce = (aceVal) => {
       const vals = normals.map((c) => (c.rank === 'A' ? aceVal : c.val)).sort((a, b) => a - b);
-      // ممنوع تكرار نفس الرقم في السيريا
       for (let i = 1; i < vals.length; i += 1) {
         if (vals[i] === vals[i - 1]) return false;
       }
@@ -102,7 +92,6 @@ function isValidMeld(cards) {
       }
       return gaps <= jokers.length;
     };
-
     if (checkRunWithAce(1) || checkRunWithAce(14)) {
       return { valid: true, kind: 'run' };
     }
@@ -115,38 +104,54 @@ function sumHandPoints(hand) {
   return hand.reduce((acc, c) => acc + (c.points || 0), 0);
 }
 
-function createPinakolGame(p1SocketId, p2SocketId, prevMatch = null) {
-  const deck = createRummyDeck();
-  const hand1 = sortHand(deck.splice(0, 10));
-  const hand2 = sortHand(deck.splice(0, 10));
+function createPinakolGame(playerSocketIds, prevMatch = null) {
+  const seats = Array.isArray(playerSocketIds)
+    ? playerSocketIds.slice()
+    : [playerSocketIds, prevMatch];
+  const prev = Array.isArray(playerSocketIds) ? prevMatch : null;
+
+  const numPlayers = seats.length === 4 ? 4 : 2;
+  const deck = createRummyDeck(numPlayers === 4 ? 2 : 1);
+  const hands = [];
+  const melds = [];
+  for (let i = 0; i < numPlayers; i += 1) {
+    hands.push(sortHand(deck.splice(0, 10)));
+    melds.push([]);
+  }
   const firstDiscard = deck.pop();
-  const roundNumber = prevMatch ? prevMatch.roundNumber + 1 : 1;
-  const starter = roundNumber % 2 === 1 ? 'p1' : 'p2';
+  const roundNumber = prev ? prev.roundNumber + 1 : 1;
+  const starterIdx = (roundNumber - 1) % numPlayers;
+  const matchScores = prev
+    ? prev.matchScores.slice()
+    : Array(numPlayers).fill(0);
 
   return {
     gameId: crypto.randomBytes(6).toString('hex'),
     gameType: 'pinakol',
-    players: { p1: p1SocketId, p2: p2SocketId },
+    numPlayers,
+    seats,
     roundNumber,
     phase: 'draw', // 'draw' | 'play' | 'round_over'
-    turn: starter,
+    turnIdx: starterIdx,
     stock: deck,
     discardPile: [firstDiscard],
-    hands: { p1: hand1, p2: hand2 },
-    melds: { p1: [], p2: [] }, // Array<{ kind: 'set'|'run', cards: Card[] }>
-    matchScore: prevMatch
-      ? { p1: prevMatch.matchScore.p1, p2: prevMatch.matchScore.p2 }
-      : { p1: 0, p2: 0 },
-    roundWinner: null,
-    lastEventAr: 'جولة بناكل جديدة! اسحب ورقة من الكومة أو الأرض للبدء.',
-    lastEventEn: 'New Pinakol round! Draw from the deck or discard pile to start.'
+    hands,
+    melds,
+    matchScores,
+    roundWinnerIdx: null,
+    lastEventAr:
+      numPlayers === 4
+        ? 'جولة بناكل رباعية جديدة (مجموعتا ورق + 4 جوكر)! اسحب ورقة للبدء.'
+        : 'جولة بناكل جديدة! اسحب ورقة من الكومة أو الأرض للبدء.',
+    lastEventEn:
+      numPlayers === 4
+        ? 'New 4-player Pinakol round (double deck + 4 Jokers)! Draw a card to begin.'
+        : 'New Pinakol round! Draw from the deck or discard pile to start.'
   };
 }
 
-function getSide(game, socketId) {
-  if (game.players.p1 === socketId) return 'p1';
-  if (game.players.p2 === socketId) return 'p2';
-  return null;
+function getSeatIdx(game, socketId) {
+  return game.seats.indexOf(socketId);
 }
 
 function reshuffleDiscardIntoStockIfEmpty(game) {
@@ -165,12 +170,12 @@ function reshuffleDiscardIntoStockIfEmpty(game) {
 }
 
 function drawPinakolCard(game, socketId, source) {
-  const side = getSide(game, socketId);
-  if (!side) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
+  const seatIdx = getSeatIdx(game, socketId);
+  if (seatIdx === -1) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
   if (game.phase !== 'draw') {
     return { errorAr: 'لقد سحبت بالفعل — نزّل تشكيلة أو ارمِ ورقة.', errorEn: 'Already drawn — meld or discard a card.' };
   }
-  if (game.turn !== side) {
+  if (game.turnIdx !== seatIdx) {
     return { errorAr: 'ليس دورك الآن!', errorEn: 'Not your turn!' };
   }
 
@@ -180,8 +185,8 @@ function drawPinakolCard(game, socketId, source) {
       return { errorAr: 'الأرض فارغة، اسحب من الكومة.', errorEn: 'Discard pile is empty, draw from deck.' };
     }
     card = game.discardPile.pop();
-    game.lastEventAr = `أخذ ورقة من الأرض (${card.id}).`;
-    game.lastEventEn = `Picked up ${card.id} from the table.`;
+    game.lastEventAr = `أخذ ورقة من الأرض (${card.rank}${card.suit}).`;
+    game.lastEventEn = `Picked up ${card.rank}${card.suit} from the table.`;
   } else {
     reshuffleDiscardIntoStockIfEmpty(game);
     if (game.stock.length === 0) {
@@ -192,23 +197,23 @@ function drawPinakolCard(game, socketId, source) {
     game.lastEventEn = 'Drew a card from the deck.';
   }
 
-  game.hands[side].push(card);
-  sortHand(game.hands[side]);
+  game.hands[seatIdx].push(card);
+  sortHand(game.hands[seatIdx]);
   game.phase = 'play';
   return { ok: true };
 }
 
 function meldPinakolCards(game, socketId, cardIds) {
-  const side = getSide(game, socketId);
-  if (!side) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
-  if (game.phase !== 'play' || game.turn !== side) {
+  const seatIdx = getSeatIdx(game, socketId);
+  if (seatIdx === -1) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
+  if (game.phase !== 'play' || game.turnIdx !== seatIdx) {
     return { errorAr: 'اسحب ورقة أولاً في دورك ثم نزّل التشكيلة.', errorEn: 'Draw first on your turn before melding.' };
   }
   if (!Array.isArray(cardIds) || cardIds.length < 3) {
     return { errorAr: 'التشكيلة تحتاج 3 أوراق على الأقل.', errorEn: 'Select at least 3 cards for a valid meld.' };
   }
 
-  const hand = game.hands[side];
+  const hand = game.hands[seatIdx];
   const uniqueIds = Array.from(new Set(cardIds.map(String)));
   const selected = [];
   for (const id of uniqueIds) {
@@ -227,34 +232,28 @@ function meldPinakolCards(game, socketId, cardIds) {
     };
   }
 
-  // إزالة الأوراق المنزّلة من اليد ووضعها على الطاولة
   const removeSet = new Set(uniqueIds);
-  game.hands[side] = hand.filter((c) => !removeSet.has(c.id));
-  game.melds[side].push({ kind: check.kind, cards: selected });
+  game.hands[seatIdx] = hand.filter((c) => !removeSet.has(c.id));
+  game.melds[seatIdx].push({ kind: check.kind, cards: selected });
 
-  game.lastEventAr = check.kind === 'set'
-    ? `🔥 تم تنزيل مجموعة (${selected.map((c) => c.id).join(' ')})!`
-    : `🔥 تم تنزيل سيريا (${selected.map((c) => c.id).join(' ')})!`;
-  game.lastEventEn = check.kind === 'set'
-    ? `🔥 Laid down a Set (${selected.map((c) => c.id).join(' ')})!`
-    : `🔥 Laid down a Run (${selected.map((c) => c.id).join(' ')})!`;
+  const labels = selected.map((c) => (c.isJoker ? '🃏' : `${c.rank}${c.suit}`)).join(' ');
+  game.lastEventAr = check.kind === 'set' ? `🔥 تم تنزيل مجموعة (${labels})!` : `🔥 تم تنزيل سيريا (${labels})!`;
+  game.lastEventEn = check.kind === 'set' ? `🔥 Laid down a Set (${labels})!` : `🔥 Laid down a Run (${labels})!`;
 
-  // إذا فرغت اليد تماماً بالتنزيل -> فوز فوري (إغلاق هاند!)
-  if (game.hands[side].length === 0) {
-    return finishByHandOut(game, side);
+  if (game.hands[seatIdx].length === 0) {
+    return finishByHandOut(game, seatIdx);
   }
-
   return { ok: true };
 }
 
 function discardPinakolCard(game, socketId, cardId) {
-  const side = getSide(game, socketId);
-  if (!side) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
-  if (game.phase !== 'play' || game.turn !== side) {
+  const seatIdx = getSeatIdx(game, socketId);
+  if (seatIdx === -1) return { errorAr: 'لست مشاركاً في هذه الطاولة.', errorEn: 'Not a player at this table.' };
+  if (game.phase !== 'play' || game.turnIdx !== seatIdx) {
     return { errorAr: 'اسحب ورقة أولاً في دورك ثم ارمِ ورقة.', errorEn: 'Draw a card first before discarding.' };
   }
 
-  const hand = game.hands[side];
+  const hand = game.hands[seatIdx];
   const idx = hand.findIndex((c) => c.id === cardId);
   if (idx === -1) {
     return { errorAr: 'الورقة غير موجودة في يدك.', errorEn: 'Card not found in your hand.' };
@@ -264,22 +263,24 @@ function discardPinakolCard(game, socketId, cardId) {
   game.discardPile.push(card);
 
   if (hand.length === 0) {
-    return finishByHandOut(game, side);
+    return finishByHandOut(game, seatIdx);
   }
 
-  const other = side === 'p1' ? 'p2' : 'p1';
-  game.turn = other;
+  game.turnIdx = (seatIdx + 1) % game.numPlayers;
   game.phase = 'draw';
-  game.lastEventAr = `رمى الورقة ${card.id} — الآن دور الطرف الآخر.`;
-  game.lastEventEn = `Discarded ${card.id} — opponent's turn.`;
+  game.lastEventAr = `رمى الورقة ${card.rank}${card.suit} — دور اللاعب التالي.`;
+  game.lastEventEn = `Discarded ${card.rank}${card.suit} — next player's turn.`;
   return { ok: true };
 }
 
-function finishByHandOut(game, winnerSide) {
-  const loserSide = winnerSide === 'p1' ? 'p2' : 'p1';
-  const gained = Math.max(10, sumHandPoints(game.hands[loserSide]));
-  game.matchScore[winnerSide] += gained;
-  game.roundWinner = winnerSide;
+function finishByHandOut(game, winnerIdx) {
+  let gained = 0;
+  for (let i = 0; i < game.numPlayers; i += 1) {
+    if (i !== winnerIdx) gained += sumHandPoints(game.hands[i]);
+  }
+  gained = Math.max(10, gained);
+  game.matchScores[winnerIdx] += gained;
+  game.roundWinnerIdx = winnerIdx;
   game.phase = 'round_over';
   game.lastEventAr = `🏆 هاند! أغلق يده وفاز بالجولة (+${gained} نقطة)!`;
   game.lastEventEn = `🏆 Hand Out! Cleared hand and won +${gained} points!`;
@@ -287,38 +288,76 @@ function finishByHandOut(game, winnerSide) {
 }
 
 function finishByLowestDeadwood(game) {
-  const p1Left = sumHandPoints(game.hands.p1);
-  const p2Left = sumHandPoints(game.hands.p2);
-  const winnerSide = p1Left <= p2Left ? 'p1' : 'p2';
-  const gained = Math.abs(p1Left - p2Left) || 10;
-  game.matchScore[winnerSide] += gained;
-  game.roundWinner = winnerSide;
+  let bestIdx = 0;
+  let bestPts = Infinity;
+  let totalPts = 0;
+  for (let i = 0; i < game.numPlayers; i += 1) {
+    const pts = sumHandPoints(game.hands[i]);
+    totalPts += pts;
+    if (pts < bestPts) {
+      bestPts = pts;
+      bestIdx = i;
+    }
+  }
+  const gained = Math.max(10, totalPts - bestPts);
+  game.matchScores[bestIdx] += gained;
+  game.roundWinnerIdx = bestIdx;
   game.phase = 'round_over';
   game.lastEventAr = `🏆 نفدت الكومة! فاز صاحب أقل نقاط متبقية (+${gained} نقطة).`;
   game.lastEventEn = `🏆 Deck empty! Lowest hand points wins (+${gained} pts).`;
   return { ok: true };
 }
 
-function buildPinakolStateForSide(game, side) {
-  const other = side === 'p1' ? 'p2' : 'p1';
+function buildPinakolStateForSeat(game, seatIdx, playersMeta = []) {
   const topDiscard = game.discardPile.length ? game.discardPile[game.discardPile.length - 1] : null;
+  const otherSeats = [];
+  const allMelds = [];
+
+  for (let offset = 1; offset < game.numPlayers; offset += 1) {
+    const idx = (seatIdx + offset) % game.numPlayers;
+    const meta = playersMeta[idx] || {};
+    otherSeats.push({
+      seatIdx: idx,
+      displayName: meta.displayName || `Player ${idx + 1}`,
+      country: meta.country || { flag: '🌍', nameEn: 'Worldwide', nameAr: 'العالم' },
+      isTurn: game.phase !== 'round_over' && game.turnIdx === idx,
+      cardCount: (game.hands[idx] || []).length,
+      score: game.matchScores[idx] || 0
+    });
+    for (const m of game.melds[idx] || []) {
+      allMelds.push({ ...m, ownerName: meta.displayName || `P${idx + 1}`, isMine: false });
+    }
+  }
+  for (const m of game.melds[seatIdx] || []) {
+    allMelds.push({ ...m, ownerName: 'You', isMine: true });
+  }
+
+  const maxOppScore = otherSeats.reduce((mx, s) => Math.max(mx, s.score || 0), 0);
+
   return {
     gameId: game.gameId,
     gameType: 'pinakol',
+    numPlayers: game.numPlayers,
+    mySeatIdx: seatIdx,
     roundNumber: game.roundNumber,
     phase: game.phase,
-    isYourTurn: game.phase !== 'round_over' && game.turn === side,
-    canDraw: game.phase === 'draw' && game.turn === side,
-    canPlayOrDiscard: game.phase === 'play' && game.turn === side,
+    isYourTurn: game.phase !== 'round_over' && game.turnIdx === seatIdx,
+    canDraw: game.phase === 'draw' && game.turnIdx === seatIdx,
+    canPlayOrDiscard: game.phase === 'play' && game.turnIdx === seatIdx,
     stockRemaining: game.stock.length,
     topDiscard,
-    yourHand: game.hands[side],
-    opponentCardCount: game.hands[other].length,
-    yourMelds: game.melds[side],
-    opponentMelds: game.melds[other],
-    yourScore: game.matchScore[side],
-    opponentScore: game.matchScore[other],
-    roundWinner: game.roundWinner ? (game.roundWinner === side ? 'you' : 'opponent') : null,
+    yourHand: game.hands[seatIdx] || [],
+    otherSeats,
+    opponentCardCount: otherSeats[0] ? otherSeats[0].cardCount : 0,
+    allMelds,
+    yourScore: game.matchScores[seatIdx] || 0,
+    opponentScore: maxOppScore,
+    roundWinner:
+      game.roundWinnerIdx !== null
+        ? game.roundWinnerIdx === seatIdx
+          ? 'you'
+          : 'opponent'
+        : null,
     lastEventAr: game.lastEventAr,
     lastEventEn: game.lastEventEn
   };
@@ -330,5 +369,5 @@ module.exports = {
   drawPinakolCard,
   meldPinakolCards,
   discardPinakolCard,
-  buildPinakolStateForSide
+  buildPinakolStateForSeat
 };

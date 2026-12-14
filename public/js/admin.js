@@ -70,6 +70,9 @@
 
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
+    statAllTimeVisits: document.getElementById('statAllTimeVisits'),
+    dailyHistoryBody: document.getElementById('dailyHistoryBody'),
+    dailyHistoryHint: document.getElementById('dailyHistoryHint'),
     statMatches: document.getElementById('statMatches'),
     statAccountsDetail: document.getElementById('statAccountsDetail'),
     statMessages: document.getElementById('statMessages'),
@@ -234,6 +237,9 @@
     const t = report.totals;
     dom.statVisits.textContent = String(t.visits);
     dom.statUnique.textContent = String(t.uniqueVisitors);
+    if (dom.statAllTimeVisits) {
+      dom.statAllTimeVisits.textContent = String(report.totalVisitsAllTime ?? t.visits);
+    }
     dom.statMatches.textContent = String(t.matches);
     if (dom.statAccountsDetail && accountsStats) {
       dom.statAccountsDetail.textContent = `حسابات مسجلة: ${accountsStats.totalAccounts || 0} • صداقات بالتوافق: ${accountsStats.totalFriendships || 0}`;
@@ -247,6 +253,7 @@
     dom.statReports.textContent = String(t.reports);
 
     renderTimeline(report.timeline || []);
+    renderDailyHistory(report.dailyHistory || []);
     renderCountries(report.countries || {});
     renderGames(report.gameBreakdown || {});
     renderActiveRooms(live.activeRoomsList || []);
@@ -347,6 +354,33 @@
       row.appendChild(el('span', '', it.label));
       row.appendChild(el('span', it.ok ? 'posture-ok' : 'posture-opt', it.status));
       dom.securityPostureGrid.appendChild(row);
+    });
+  }
+
+  function renderDailyHistory(rows) {
+    if (!dom.dailyHistoryBody) return;
+    dom.dailyHistoryBody.replaceChildren();
+    if (dom.dailyHistoryHint) {
+      dom.dailyHistoryHint.textContent = `إجمالي الأيام المسجّلة: ${rows.length} يوم`;
+    }
+    if (!rows.length) {
+      const tr = el('tr');
+      const td = el('td', 'empty-note', 'لا توجد أيام مسجّلة بعد.');
+      td.colSpan = 7;
+      tr.appendChild(td);
+      dom.dailyHistoryBody.appendChild(tr);
+      return;
+    }
+    rows.forEach((r) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', r.date));
+      tr.appendChild(el('td', '', String(r.visits)));
+      tr.appendChild(el('td', '', String(r.uniqueVisitors)));
+      tr.appendChild(el('td', '', String(r.matches)));
+      tr.appendChild(el('td', '', String(r.messages)));
+      tr.appendChild(el('td', '', String(r.games)));
+      tr.appendChild(el('td', '', `${r.blocked} / ${r.reports}`));
+      dom.dailyHistoryBody.appendChild(tr);
     });
   }
 
