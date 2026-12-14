@@ -62,11 +62,11 @@ class AnalyticsStore {
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
       baseVisitsOffset: Math.max(0, Number(process.env.BASE_VISITS_OFFSET) || 180030),
-      appLatestVersion: '6.0',
-      appLatestVersionCode: 12,
+      appLatestVersion: '6.1',
+      appLatestVersionCode: 13,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v6.0: Live Omegle-Style Random Video Chat (WebRTC P2P) with Blur-to-Reveal safety + Camera support!',
+      appUpdateMessage: 'Aghrab Global v6.1: Mandatory 18+ Video Gate + Instant Platform-Wide Ban for Nudity & Abuse + WebRTC Video Chat!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
@@ -191,7 +191,7 @@ class AnalyticsStore {
 
   recordIncident(type, details = {}) {
     const day = this.ensureToday();
-    if (type === 'report') day.reports += 1;
+    if (type === 'report' || type === 'video_violation') day.reports += 1;
     else if (type === 'profanity_blocked') day.blockedProfanity += 1;
     else if (type === 'link_blocked') day.blockedLinks += 1;
     else if (type === 'pii_redacted') day.redactedPii += 1;

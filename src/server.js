@@ -233,6 +233,7 @@ function createAppServer() {
     const detectedCountry = await resolveCountryFromIp(rawIp, req.headers);
     const ipHash = hashClientIp(rawIp);
     const clientToken = issueClientToken(ipHash, req.headers['user-agent']);
+    const banStatus = rateLimiter.isBanned(ipHash);
 
     analytics.recordVisit(ipHash, detectedCountry.code);
 
@@ -243,6 +244,14 @@ function createAppServer() {
       turnstileSiteKey: config.TURNSTILE_SITE_KEY || null,
       maxMessageLength: config.RATE_LIMITS.maxMessageLength,
       clientToken,
+      banStatus: banStatus.banned
+        ? {
+            banned: true,
+            remainingMinutes: Math.ceil(banStatus.remainingSec / 60),
+            reason: banStatus.reason || 'مخالفة سياسة الأمان والأخلاق',
+            severe: Boolean(banStatus.severe)
+          }
+        : { banned: false },
       maintenanceMode: analytics.settings.maintenanceMode,
       maintenanceMessage: analytics.settings.maintenanceMessage,
       appUpdate: getAppUpdatePayload(),
@@ -2203,9 +2212,20 @@ function createAppServer() {
       if (analytics.settings.videoChatEnabled === false) {
         return done({ ok: false, errorEn: 'Video chat is temporarily paused by admin.', errorAr: 'دردشة الفيديو متوقفة مؤقتاً من قِبل الإدارة.' });
       }
+      if (!payload || payload.ageConfirmed18 !== true) {
+        return done({
+          ok: false,
+          errorEn: '🔞 You must confirm you are 18+ to enter Live Video Chat.',
+          errorAr: '🔞 يجب تأكيد أن عمرك 18 عاماً فأكثر لدخول دردشة الفيديو (يُمنع دخول الأطفال).'
+        });
+      }
       const ban = rateLimiter.isBanned(socket.data.ipHash);
       if (ban.banned) {
-        return done({ ok: false, errorEn: 'Session temporarily restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+        return done({
+          ok: false,
+          errorEn: '🚫 Access to the platform is blocked due to a policy violation.',
+          errorAr: '🚫 تم منعك من دخول المنصة بسبب مخالفة سياسة الأمان والأخلاق.'
+        });
       }
 
       disconnectFromCurrentRoom(socket, true);
@@ -2283,30 +2303,112 @@ function createAppServer() {
       leaveVideoRoomCleanly(socket, true);
     });
 
-    socket.on('video_report', (payload = {}) => {
+    socket.on('video_report', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
       const vRoomId = socketToVideoRoom.get(socket.id);
       const room = vRoomId ? videoRooms.get(vRoomId) : null;
-      if (!room) return;
+      if (!room) return done({ ok: false });
+
       const partnerId = room.socketA === socket.id ? room.socketB : room.socketA;
       const partnerIpHash = room.socketA === socket.id ? room.ipHashB : room.ipHashA;
-      const reasonLabel = resolveReportReasonLabel(payload && payload.reason);
+      const partnerCountryCode =
+        (room.socketA === socket.id ? room.countryB && room.countryB.code : room.countryA && room.countryA.code) || 'ALL';
+
+      // منع تكرار البلاغ لنفس الغرفة أكثر من مرة
+      if (!room.reportedBy) room.reportedBy = new Set();
+      if (room.reportedBy.has(socket.data.ipHash)) return done({ ok: false });
+      room.reportedBy.add(socket.data.ipHash);
+
+      const VIDEO_VIOLATION_RULES = {
+        nudity: {
+          baseMinutes: 1440, // 24 ساعة فوراً (وتصعد إلى 7 أيام عند التكرار)
+          severe: true,
+          labelAr: '🔞 تعري أو محتوى إباحي / غير أخلاقي',
+          labelEn: 'Nudity or explicit sexual content'
+        },
+        underage: {
+          baseMinutes: 1440, // 24 ساعة فوراً لحماية الأطفال
+          severe: true,
+          labelAr: '🚸 قاصر / طفل أقل من 18 عاماً',
+          labelEn: 'Underage / minor under 18'
+        },
+        harassment: {
+          baseMinutes: 120, // ساعتان فوراً (وتصعد لـ 24 ساعة عند التكرار)
+          severe: true,
+          labelAr: '⚠️ تحرش أو سلوك غير لائق بالفيديو',
+          labelEn: 'Harassment or inappropriate video behavior'
+        },
+        profanity: {
+          baseMinutes: 120,
+          severe: false,
+          labelAr: '🤬 ألفاظ مسيئة أو خطاب كراهية',
+          labelEn: 'Abusive language or hate speech'
+        },
+        spam: {
+          baseMinutes: 120,
+          severe: false,
+          labelAr: '📢 إزعاج أو احتيال',
+          labelEn: 'Spam or scam'
+        }
+      };
+
+      const rawKey = String((payload && payload.reason) || 'nudity').trim().toLowerCase();
+      const rule = VIDEO_VIOLATION_RULES[rawKey] || VIDEO_VIOLATION_RULES.nudity;
 
       matchmaker.blockPair(socket.data.ipHash, partnerIpHash, socket.id, partnerId);
-      const outcome = rateLimiter.recordReport(socket.data.ipHash, partnerIpHash);
-      analytics.recordIncident('report', {
+
+      // تطبيق حظر فوري وصارم على مستوى المنصة بالكامل (وليس فقط غرفة الفيديو)
+      const banOutcome = rateLimiter.strictBan(
+        partnerIpHash,
+        rule.baseMinutes,
+        rule.labelAr,
+        rule.severe
+      );
+
+      const durLabelAr =
+        banOutcome.durationMinutes >= 1440
+          ? `${Math.round(banOutcome.durationMinutes / 1440)} يوم`
+          : `${Math.round(banOutcome.durationMinutes / 60)} ساعة`;
+
+      analytics.recordIncident('video_violation', {
         ipHash: partnerIpHash,
-        country: (socket.data.detectedCountry && socket.data.detectedCountry.code) || 'ALL',
-        note: outcome.bannedNow
-          ? `فيديو — بلاغ (${reasonLabel}) — حظر مؤقت تلقائي`
-          : `فيديو — بلاغ (${reasonLabel})`
+        country: partnerCountryCode,
+        note: `فيديو — ${rule.labelAr} ← حظر فوري من المنصة (${durLabelAr} • مخالفة #${banOutcome.strikes})`
       });
 
-      const pSock = io.sockets.sockets.get(partnerId);
       leaveVideoRoomCleanly(socket, true);
-      if (outcome.bannedNow && pSock) {
-        pSock.emit('system_notice', { level: 'error', text: '🚫 تم تقييد جلستك مؤقتاً بسبب بلاغات متكررة.' });
-        pSock.disconnect(true);
+
+      // طرد جميع اتصالات المخالف من كامل المنصة فوراً (فيديو + دردشة + شدّة + ديوانيات)
+      let kickedCount = 0;
+      for (const s of io.sockets.sockets.values()) {
+        if (s.data && s.data.ipHash === partnerIpHash) {
+          disconnectFromCurrentRoom(s, true, 'تم طرد الطرف الآخر وحظره من المنصة لمخالفة سياسة الأمان.');
+          leavePublicRoom(s);
+          leaveCardTableCleanly(s, true);
+          leaveVideoRoomCleanly(s, true);
+          s.emit('platform_banned', {
+            reasonAr: rule.labelAr,
+            reasonEn: rule.labelEn,
+            remainingMinutes: banOutcome.durationMinutes,
+            severe: rule.severe
+          });
+          s.emit('system_notice', {
+            level: 'error',
+            text: `🚫 تم منعك من دخول المنصة فوراً (${durLabelAr}) بسبب: ${rule.labelAr}`
+          });
+          s.disconnect(true);
+          kickedCount += 1;
+        }
       }
+
+      done({
+        ok: true,
+        bannedMinutes: banOutcome.durationMinutes,
+        kicked: kickedCount,
+        reasonAr: rule.labelAr,
+        reasonEn: rule.labelEn
+      });
+
       const prefs = socket.data.lastVideoPrefs || { matchScope: 'all', lockCountry: false };
       matchOrQueueVideo(socket, prefs);
     });

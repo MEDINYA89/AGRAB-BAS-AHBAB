@@ -3457,3 +3457,119 @@ html[dir="ltr"] .report-reason-btn {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================================
+   v6.1: Mandatory 18+ Video Gate, Strict Video Report & Platform Ban Screen
+   ========================================================================= */
+.online-pill,
+.hero-visits-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.tile-age-pill {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #fecdd3;
+  background: rgba(225, 29, 72, 0.28);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  letter-spacing: 0.02em;
+}
+
+.age-gate-card {
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.age-rules-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(244, 63, 94, 0.1);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.84rem;
+  color: #ffe4e6;
+  line-height: 1.5;
+}
+
+.age-check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.age-check-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: #10b981;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.age-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.age-btn-confirm:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.report-reason-btn.is-severe {
+  border-color: rgba(244, 63, 94, 0.42);
+  background: rgba(225, 29, 72, 0.14);
+  color: #ffe4e6;
+}
+.report-reason-btn.is-severe.active {
+  border-color: #fb7185;
+  background: rgba(225, 29, 72, 0.34);
+  color: #ffffff;
+}
+
+.ban-overlay {
+  z-index: 9999;
+  background: rgba(9, 10, 20, 0.96);
+}
+.ban-card {
+  border-color: rgba(244, 63, 94, 0.55);
+  box-shadow: 0 24px 64px rgba(225, 29, 72, 0.25);
+}
+.ban-shield-icon {
+  font-size: 3.4rem;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+.ban-badge {
+  background: rgba(225, 29, 72, 0.24);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+.ban-timer-pill {
+  display: inline-block;
+  margin: 6px 0 14px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(251, 113, 133, 0.42);
+  color: #fda4af;
+  font-size: 0.88rem;
+  font-weight: 800;
+}

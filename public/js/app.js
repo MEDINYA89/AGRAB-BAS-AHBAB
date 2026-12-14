@@ -161,6 +161,9 @@
     maintenanceOverlay: document.getElementById('maintenanceOverlay'),
     maintenanceOverlayMsg: document.getElementById('maintenanceOverlayMsg'),
     maintenanceRetryBtn: document.getElementById('maintenanceRetryBtn'),
+    bannedOverlay: document.getElementById('bannedOverlay'),
+    banOverlayReason: document.getElementById('banOverlayReason'),
+    banOverlayTimer: document.getElementById('banOverlayTimer'),
     toastHost: document.getElementById('toastHost')
   };
 
@@ -327,6 +330,46 @@
         }
       })
     : null;
+
+  function applyPlatformBanOverlay(info = {}) {
+    try {
+      if (videoChatCtrl && videoChatCtrl.isInVideo()) videoChatCtrl.leaveVideoSession(true);
+      if (cardArenaCtrl && cardArenaCtrl.isInArena()) cardArenaCtrl.leaveArenaToHome(true);
+    } catch {
+      // ignore
+    }
+    const isAr = window.I18n && window.I18n.isArabic();
+    const mins = Math.max(1, Number(info.remainingMinutes) || 1440);
+    const durText =
+      mins >= 1440
+        ? isAr
+          ? `${Math.ceil(mins / 1440)} يوم`
+          : `${Math.ceil(mins / 1440)} day(s)`
+        : mins >= 60
+        ? isAr
+          ? `${Math.ceil(mins / 60)} ساعة`
+          : `${Math.ceil(mins / 60)} hour(s)`
+        : isAr
+        ? `${mins} دقيقة`
+        : `${mins} minute(s)`;
+
+    if (dom.banOverlayReason) {
+      const r = isAr ? info.reasonAr || info.reason : info.reasonEn || info.reason;
+      if (r) {
+        dom.banOverlayReason.textContent = isAr
+          ? `السبب: ${r} — تم منعك من دخول كافة أقسام المنصة.`
+          : `Reason: ${r} — Access to all platform sections is suspended.`;
+      }
+    }
+    if (dom.banOverlayTimer) {
+      dom.banOverlayTimer.textContent = isAr
+        ? `⏳ المدة المتبقية لرفع الحظر: ${durText}`
+        : `⏳ Remaining ban duration: ${durText}`;
+    }
+    if (dom.bannedOverlay) {
+      dom.bannedOverlay.classList.remove('hidden');
+    }
+  }
 
   function applyTotalVisitsMonotonic(serverVal) {
     if (typeof serverVal !== 'number' || !Number.isFinite(serverVal)) return;
@@ -712,6 +755,10 @@
       }
     });
 
+    socket.on('platform_banned', (info) => {
+      applyPlatformBanOverlay(info);
+    });
+
     socket.on('public_room_stats', ({ roomKey, count }) => {
       if (state.inPublicRoom && (!roomKey || roomKey === state.currentDiwaniyaCode)) {
         dom.publicRoomCount.textContent = String(count);
@@ -912,6 +959,10 @@
       }
 
       applyMaintenanceState(Boolean(cfg.maintenanceMode), cfg.maintenanceMessage);
+      if (cfg.banStatus && cfg.banStatus.banned) {
+        applyPlatformBanOverlay(cfg.banStatus);
+        return;
+      }
       if (cfg.appUpdate) {
         notifyNativeAppUpdate(cfg.appUpdate);
       }

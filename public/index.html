@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=6.0" />
+  <link rel="stylesheet" href="/css/style.css?v=6.1" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -106,6 +106,7 @@
         </button>
 
         <button id="startVideoChatBtn" type="button" class="action-tile tile-video">
+          <span class="tile-age-pill">🔞 18+</span>
           <span class="tile-badge"><span data-i18n="videoLivePill">Live:</span> <b id="landingVideoCount">0</b></span>
           <span class="tile-icon">📹</span>
           <strong class="tile-title" data-i18n="videoChatTitle">Random Video Chat</strong>
@@ -661,14 +662,78 @@
     </div>
   </div>
 
+  <!-- Mandatory 18+ Age Verification & Video Policy Gate -->
+  <div id="videoAgeGateModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ageGateTitle">
+    <div class="modal-card modal-sm age-gate-card glass">
+      <div class="modal-header">
+        <h3 id="ageGateTitle" data-i18n="ageGateTitle">🔞 18+ Age Verification &amp; Strict Video Safety</h3>
+        <button id="closeAgeGateBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc" data-i18n="ageGateDesc">
+        Live Video Chat is strictly for adults (18 years and older). Minors and children are strictly prohibited.
+      </p>
+      <ul class="age-rules-list">
+        <li data-i18n="ageGateRule1">🚸 No children or anyone under 18 years old allowed on camera.</li>
+        <li data-i18n="ageGateRule2">🔞 Zero tolerance for nudity, indecent exposure, or sexual acts.</li>
+        <li data-i18n="ageGateRule3">🚫 Any violation triggers an INSTANT automatic platform-wide ban (24 hours to 7 days).</li>
+      </ul>
+      <label class="age-check-label">
+        <input id="ageGateCheckbox" type="checkbox" />
+        <span data-i18n="ageGateCheck">I confirm that I am 18 years or older and accept the strict instant-ban policy.</span>
+      </label>
+      <div class="modal-actions age-gate-actions">
+        <button id="ageGateConfirmBtn" type="button" class="ctrl-btn ctrl-match age-btn-confirm" disabled data-i18n="ageGateConfirmBtn">✅ I am 18+ — Enter Video</button>
+        <button id="ageGateUnder18Btn" type="button" class="ctrl-btn ctrl-danger" data-i18n="ageGateUnder18Btn">🚪 Under 18 — Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Strict Video Violation Report Modal (Instant Platform-Wide Ban) -->
+  <div id="videoReportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="videoReportTitle">
+    <div class="modal-card modal-sm glass">
+      <div class="modal-header">
+        <h3 id="videoReportTitle" data-i18n="videoReportTitle">🚨 Strict Video Violation Report</h3>
+        <button id="cancelVideoReportBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc" data-i18n="videoReportDesc">
+        Select the violation below. Severe violations trigger an INSTANT platform-wide ban and kick the user from the entire site.
+      </p>
+      <div id="videoReportReasonsGrid" class="report-reasons-grid" role="radiogroup" aria-label="Video Violation Reason">
+        <button type="button" class="report-reason-btn is-severe active" data-vreason="nudity" data-i18n="vReasonNudity">🔞 Nudity / Explicit or Indecent Content (Instant 24h Platform Ban)</button>
+        <button type="button" class="report-reason-btn is-severe" data-vreason="underage" data-i18n="vReasonUnderage">🚸 Child / Underage User Under 18 (Instant 24h Platform Ban)</button>
+        <button type="button" class="report-reason-btn" data-vreason="harassment" data-i18n="vReasonHarassment">⚠️ Harassment or Inappropriate Behavior (Instant 2h Ban)</button>
+        <button type="button" class="report-reason-btn" data-vreason="profanity" data-i18n="vReasonProfanity">🤬 Abusive Language or Hate Speech (Instant 2h Ban)</button>
+        <button type="button" class="report-reason-btn" data-vreason="spam" data-i18n="vReasonSpam">📢 Spam or Scam (Instant 2h Ban)</button>
+      </div>
+      <div class="modal-actions">
+        <button id="confirmVideoReportBtn" type="button" class="ctrl-btn ctrl-danger" data-i18n="confirmStrictVideoReport">🚫 Report &amp; Ban from Platform Now</button>
+        <button id="dismissVideoReportBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="cancel">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Platform Ban Lock Overlay -->
+  <div id="bannedOverlay" class="maint-overlay ban-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="banOverlayTitle">
+    <div class="maint-card ban-card glass">
+      <div class="ban-shield-icon">🚫</div>
+      <span class="maint-badge ban-badge" data-i18n="banOverlayBadge">🚫 PLATFORM ACCESS BLOCKED</span>
+      <h2 id="banOverlayTitle" data-i18n="banOverlayTitle">You Have Been Banned from the Platform</h2>
+      <p id="banOverlayReason" class="maint-desc" data-i18n="banOverlaySub">
+        Access to Video, Chat, Shadda, and Lounges is suspended due to a strict safety policy violation.
+      </p>
+      <p id="banOverlayTimer" class="ban-timer-pill"></p>
+      <p class="maint-credit"><span data-i18n="footerDev">Developed by</span> <strong data-i18n="devName">Moath Mubarak</strong></p>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=6.0"></script>
+  <script src="/js/i18n.js?v=6.1"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
   <script src="/js/mediaTools.js?v=5.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
   <script src="/js/cardArenaUI.js?v=5.6"></script>
-  <script src="/js/videoChatUI.js?v=6.0"></script>
-  <script src="/js/app.js?v=6.0"></script>
+  <script src="/js/videoChatUI.js?v=6.1"></script>
+  <script src="/js/app.js?v=6.1"></script>
 </body>
 </html>

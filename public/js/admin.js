@@ -10,6 +10,7 @@
   };
 
   const INCIDENT_LABELS = {
+    video_violation: '🔞 انتهاك فيديو (حظر فوري)',
     report: '🚩 بلاغ مستخدم',
     profanity_blocked: '🛡️ كلمة مسيئة',
     link_blocked: '🔗 رابط خارجي',
@@ -587,7 +588,10 @@
 
     bans.forEach((b) => {
       const row = el('div', 'ban-row');
-      row.appendChild(el('span', '', `🔒 ${b.maskedHash} — متبقي ${Math.ceil(b.remainingSec / 60)} دقيقة`));
+      const mins = Math.ceil((b.remainingSec || 0) / 60);
+      const timeStr = mins >= 1440 ? `${Math.ceil(mins / 1440)} يوم` : mins >= 60 ? `${Math.ceil(mins / 60)} ساعة` : `${mins} دقيقة`;
+      const reasonPart = b.reason ? ` • ${b.reason}` : '';
+      row.appendChild(el('span', '', `${b.severe ? '🚫' : '🔒'} ${b.maskedHash} — متبقي ${timeStr}${reasonPart}`));
       const btn = el('button', 'btn-ghost-xs', 'فك الحظر');
       btn.type = 'button';
       btn.addEventListener('click', async () => {

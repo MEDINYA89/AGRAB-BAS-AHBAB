@@ -13,8 +13,10 @@ class RateLimiter {
     this.actionWindows = new Map();
     // reportedIpHash -> Map<reporterIpHash, timestamp>
     this.reportsByTarget = new Map();
-    // ipHash -> banExpiresAt
+    // ipHash -> { expiresAt: number, reason: string, severe: boolean }
     this.tempBans = new Map();
+    // ipHash -> number (تكرار المخالفات الصارمة لتصعيد مدة الحظر)
+    this.strikeCounts = new Map();
 
     // تنظيف دوري للذاكرة كل 5 دقائق لمنع أي تراكم
     this.cleanupTimer = setInterval(() => this.cleanup(), 5 * 60 * 1000);
@@ -24,22 +26,32 @@ class RateLimiter {
   }
 
   isBanned(ipHash) {
-    const expiresAt = this.tempBans.get(ipHash);
-    if (!expiresAt) return { banned: false, remainingSec: 0 };
+    const entry = this.tempBans.get(ipHash);
+    if (!entry) return { banned: false, remainingSec: 0, reason: '', severe: false };
+    const expiresAt = typeof entry === 'number' ? entry : entry.expiresAt;
     const now = Date.now();
     if (now >= expiresAt) {
       this.tempBans.delete(ipHash);
-      return { banned: false, remainingSec: 0 };
+      return { banned: false, remainingSec: 0, reason: '', severe: false };
     }
-    return { banned: true, remainingSec: Math.ceil((expiresAt - now) / 1000) };
+    return {
+      banned: true,
+      remainingSec: Math.ceil((expiresAt - now) / 1000),
+      reason: typeof entry === 'object' ? entry.reason || '' : '',
+      severe: typeof entry === 'object' ? Boolean(entry.severe) : false
+    };
   }
 
   registerConnection(ipHash, liveActiveCountForIp = null) {
     const banStatus = this.isBanned(ipHash);
     if (banStatus.banned) {
+      const mins = Math.ceil(banStatus.remainingSec / 60);
+      const timeLabel = mins >= 60 ? `${Math.ceil(mins / 60)} ساعة` : `${mins} دقيقة`;
       return {
         allowed: false,
-        reason: `تم تقييد الوصول مؤقتاً بسبب بلاغات متكررة. حاول بعد ${Math.ceil(banStatus.remainingSec / 60)} دقيقة.`
+        reason: banStatus.severe
+          ? `🚫 تم حظرك من دخول المنصة بسبب مخالفة جسيمة (${banStatus.reason || 'سياسة الأمان'}). المتبقي: ${timeLabel}.`
+          : `تم تقييد الوصول مؤقتاً بسبب بلاغات متكررة. حاول بعد ${timeLabel}.`
       };
     }
 
@@ -144,7 +156,11 @@ class RateLimiter {
     const reportCount = reporters.size;
 
     if (reportCount >= this.limits.reportBanThreshold) {
-      this.tempBans.set(targetIpHash, now + this.limits.reportBanDurationMs);
+      this.tempBans.set(targetIpHash, {
+        expiresAt: now + this.limits.reportBanDurationMs,
+        reason: 'بلاغات متعددة من مستخدمين',
+        severe: false
+      });
       this.reportsByTarget.delete(targetIpHash);
       return { bannedNow: true, reportCount };
     }
@@ -152,10 +168,38 @@ class RateLimiter {
     return { bannedNow: false, reportCount };
   }
 
+  /**
+   * حظر فوري وصارم على مستوى المنصة بالكامل (لمخالفات الفيديو: التعري / الأطفال / التحرش)
+   * يصعّد مدة الحظر تلقائياً إلى 7 أيام في حال تكرار المخالفة
+   */
+  strictBan(ipHash, baseDurationMinutes = 1440, reason = 'مخالفة جسيمة لسياسة الفيديو', severe = true) {
+    if (!ipHash || typeof ipHash !== 'string') {
+      return { banned: false, durationMinutes: 0, strikes: 0 };
+    }
+    const strikes = (this.strikeCounts.get(ipHash) || 0) + 1;
+    this.strikeCounts.set(ipHash, strikes);
+    let mins = Math.max(30, Number(baseDurationMinutes) || 1440);
+    if (strikes >= 2) {
+      mins = severe ? 7 * 24 * 60 : Math.max(mins * 4, 24 * 60); // 7 أيام للمخالفات الجسيمة المتكررة
+    }
+    mins = Math.min(7 * 24 * 60, mins);
+    const expiresAt = Date.now() + mins * 60 * 1000;
+    const prev = this.tempBans.get(ipHash);
+    const prevExp = prev ? (typeof prev === 'number' ? prev : prev.expiresAt) : 0;
+    this.tempBans.set(ipHash, {
+      expiresAt: Math.max(expiresAt, prevExp),
+      reason: String(reason || 'مخالفة جسيمة لسياسة الأمان').slice(0, 140),
+      severe: Boolean(severe)
+    });
+    this.reportsByTarget.delete(ipHash);
+    return { banned: true, durationMinutes: mins, strikes, expiresAt };
+  }
+
   listActiveBans() {
     const now = Date.now();
     const list = [];
-    for (const [ipHash, expiresAt] of this.tempBans.entries()) {
+    for (const [ipHash, entry] of this.tempBans.entries()) {
+      const expiresAt = typeof entry === 'number' ? entry : entry.expiresAt;
       if (now >= expiresAt) {
         this.tempBans.delete(ipHash);
       } else {
@@ -163,6 +207,8 @@ class RateLimiter {
           ipHash,
           maskedHash: `${ipHash.slice(0, 8)}...`,
           remainingSec: Math.ceil((expiresAt - now) / 1000),
+          reason: typeof entry === 'object' ? entry.reason || '' : '',
+          severe: typeof entry === 'object' ? Boolean(entry.severe) : false,
           expiresAt: new Date(expiresAt).toISOString()
         });
       }
@@ -170,26 +216,33 @@ class RateLimiter {
     return list;
   }
 
-  manualBan(ipHash, durationMinutes = 30) {
+  manualBan(ipHash, durationMinutes = 30, reason = 'حظر يدوي من الإدارة') {
     if (!ipHash || typeof ipHash !== 'string') return false;
-    const mins = Math.min(24 * 60, Math.max(1, Number(durationMinutes) || 30));
-    this.tempBans.set(ipHash, Date.now() + mins * 60 * 1000);
+    const mins = Math.min(7 * 24 * 60, Math.max(1, Number(durationMinutes) || 30));
+    this.tempBans.set(ipHash, {
+      expiresAt: Date.now() + mins * 60 * 1000,
+      reason: String(reason || 'حظر يدوي من الإدارة').slice(0, 140),
+      severe: mins >= 120
+    });
     return true;
   }
 
   unban(ipHash) {
+    this.strikeCounts.delete(ipHash);
     return this.tempBans.delete(ipHash);
   }
 
   clearAllBans() {
     const count = this.tempBans.size;
     this.tempBans.clear();
+    this.strikeCounts.clear();
     return count;
   }
 
   cleanup() {
     const now = Date.now();
-    for (const [ipHash, exp] of this.tempBans.entries()) {
+    for (const [ipHash, entry] of this.tempBans.entries()) {
+      const exp = typeof entry === 'number' ? entry : entry.expiresAt;
       if (now >= exp) this.tempBans.delete(ipHash);
     }
     const oneHourAgo = now - 60 * 60 * 1000;

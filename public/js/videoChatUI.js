@@ -28,8 +28,18 @@
       facingMode: 'user',
       remoteBlurred: true,
       mutualStatus: 'idle',
-      autoNextTimer: null
+      autoNextTimer: null,
+      ageConfirmed18: false,
+      selectedVideoReason: 'nudity'
     };
+
+    try {
+      if (sessionStorage.getItem('aghrab_video_18_ok') === '1') {
+        state.ageConfirmed18 = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
 
     const dom = {
       startVideoChatBtn: document.getElementById('startVideoChatBtn'),
@@ -37,6 +47,18 @@
       videoChatView: document.getElementById('videoChatView'),
       videoPartnerLabel: document.getElementById('videoPartnerLabel'),
       videoStatusBadge: document.getElementById('videoStatusBadge'),
+
+      videoAgeGateModal: document.getElementById('videoAgeGateModal'),
+      closeAgeGateBtn: document.getElementById('closeAgeGateBtn'),
+      ageGateCheckbox: document.getElementById('ageGateCheckbox'),
+      ageGateConfirmBtn: document.getElementById('ageGateConfirmBtn'),
+      ageGateUnder18Btn: document.getElementById('ageGateUnder18Btn'),
+
+      videoReportModal: document.getElementById('videoReportModal'),
+      videoReportReasonsGrid: document.getElementById('videoReportReasonsGrid'),
+      confirmVideoReportBtn: document.getElementById('confirmVideoReportBtn'),
+      cancelVideoReportBtn: document.getElementById('cancelVideoReportBtn'),
+      dismissVideoReportBtn: document.getElementById('dismissVideoReportBtn'),
 
       videoKeepInTouchBtn: document.getElementById('videoKeepInTouchBtn'),
       videoReportBtn: document.getElementById('videoReportBtn'),
@@ -311,12 +333,54 @@
       dom.videoStatusBadge.textContent = '🔍 ...';
 
       const scope = getMatchScope ? getMatchScope() : { matchScope: 'all', lockCountry: false };
-      socket.emit('video_start_search', scope, (res) => {
+      socket.emit('video_start_search', { ...scope, ageConfirmed18: true }, (res) => {
         if (res && !res.ok) {
           showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr, 4500);
           leaveVideoSession(true);
         }
       });
+    }
+
+    function openAgeGateOrStart() {
+      try {
+        if (sessionStorage.getItem('aghrab_under18_blocked') === '1') {
+          showToast(t('ageGateUnder18Msg'), 5000);
+          return;
+        }
+      } catch {
+        // ignore
+      }
+      if (state.ageConfirmed18) {
+        startVideoSession();
+        return;
+      }
+      if (dom.videoAgeGateModal) {
+        if (dom.ageGateCheckbox) dom.ageGateCheckbox.checked = false;
+        if (dom.ageGateConfirmBtn) dom.ageGateConfirmBtn.disabled = true;
+        dom.videoAgeGateModal.classList.remove('hidden');
+      } else {
+        startVideoSession();
+      }
+    }
+
+    function setVideoReportReason(reason) {
+      state.selectedVideoReason = reason || 'nudity';
+      if (!dom.videoReportReasonsGrid) return;
+      dom.videoReportReasonsGrid.querySelectorAll('[data-vreason]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.vreason === state.selectedVideoReason);
+      });
+    }
+
+    function openVideoReportModal() {
+      if (!state.connectedToPartner) return;
+      // تمويه فوري لكاميرا المخالف لحظة الضغط على إبلاغ لحماية عين المستخدم
+      setRemoteBlur(true);
+      setVideoReportReason('nudity');
+      if (dom.videoReportModal) dom.videoReportModal.classList.remove('hidden');
+    }
+
+    function closeVideoReportModal() {
+      if (dom.videoReportModal) dom.videoReportModal.classList.add('hidden');
     }
 
     function leaveVideoSession(skipEmit = false) {
@@ -426,7 +490,48 @@
 
     // --- DOM Event Bindings ---
     if (dom.startVideoChatBtn) {
-      dom.startVideoChatBtn.addEventListener('click', startVideoSession);
+      dom.startVideoChatBtn.addEventListener('click', openAgeGateOrStart);
+    }
+    if (dom.ageGateCheckbox && dom.ageGateConfirmBtn) {
+      dom.ageGateCheckbox.addEventListener('change', () => {
+        dom.ageGateConfirmBtn.disabled = !dom.ageGateCheckbox.checked;
+      });
+    }
+    if (dom.ageGateConfirmBtn) {
+      dom.ageGateConfirmBtn.addEventListener('click', () => {
+        if (dom.ageGateCheckbox && !dom.ageGateCheckbox.checked) return;
+        state.ageConfirmed18 = true;
+        try {
+          sessionStorage.setItem('aghrab_video_18_ok', '1');
+        } catch {
+          // ignore
+        }
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+        startVideoSession();
+      });
+    }
+    if (dom.ageGateUnder18Btn) {
+      dom.ageGateUnder18Btn.addEventListener('click', () => {
+        state.ageConfirmed18 = false;
+        try {
+          sessionStorage.setItem('aghrab_under18_blocked', '1');
+          sessionStorage.removeItem('aghrab_video_18_ok');
+        } catch {
+          // ignore
+        }
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+        showToast(t('ageGateUnder18Msg'), 5500);
+      });
+    }
+    if (dom.closeAgeGateBtn) {
+      dom.closeAgeGateBtn.addEventListener('click', () => {
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+      });
+    }
+    if (dom.videoAgeGateModal) {
+      dom.videoAgeGateModal.addEventListener('click', (e) => {
+        if (e.target === dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+      });
     }
     if (dom.videoExitBtn) {
       dom.videoExitBtn.addEventListener('click', () => leaveVideoSession(false));
@@ -444,11 +549,35 @@
       });
     }
     if (dom.videoReportBtn) {
-      dom.videoReportBtn.addEventListener('click', () => {
+      dom.videoReportBtn.addEventListener('click', openVideoReportModal);
+    }
+    if (dom.videoReportReasonsGrid) {
+      dom.videoReportReasonsGrid.querySelectorAll('[data-vreason]').forEach((btn) => {
+        btn.addEventListener('click', () => setVideoReportReason(btn.dataset.vreason));
+      });
+    }
+    if (dom.cancelVideoReportBtn) dom.cancelVideoReportBtn.addEventListener('click', closeVideoReportModal);
+    if (dom.dismissVideoReportBtn) dom.dismissVideoReportBtn.addEventListener('click', closeVideoReportModal);
+    if (dom.videoReportModal) {
+      dom.videoReportModal.addEventListener('click', (e) => {
+        if (e.target === dom.videoReportModal) closeVideoReportModal();
+      });
+    }
+    if (dom.confirmVideoReportBtn) {
+      dom.confirmVideoReportBtn.addEventListener('click', () => {
         const socket = getSocket();
+        const reason = state.selectedVideoReason || 'nudity';
+        closeVideoReportModal();
         if (!socket || !state.connectedToPartner) return;
-        socket.emit('video_report', { reason: 'harassment' });
-        showToast(isAr() ? '🚩 تم الإبلاغ وحظر هذا المستخدم والانتقال للتالي.' : '🚩 Reported, blocked, and skipping to next.', 4000);
+        socket.emit('video_report', { reason }, (res) => {
+          const hrs = res && res.bannedMinutes ? Math.max(1, Math.round(res.bannedMinutes / 60)) : 24;
+          showToast(
+            isAr()
+              ? `🚫 تم الإبلاغ وحظر المخالف فوراً من المنصة بالكامل (${hrs} ساعة) والانتقال للتالي.`
+              : `🚫 Violator reported & immediately banned platform-wide (${hrs}h). Matching next...`,
+            5500
+          );
+        });
       });
     }
     if (dom.videoKeepInTouchBtn) {

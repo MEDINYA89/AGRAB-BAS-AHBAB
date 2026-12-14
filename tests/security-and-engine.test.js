@@ -183,6 +183,7 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.ok(typeof cfgBody.clientToken === 'string' && cfgBody.clientToken.includes('.'));
     assert.equal(typeof cfgBody.videoChatEnabled, 'boolean');
     assert.equal(typeof cfgBody.videoRoomsCount, 'number');
+    assert.equal(cfgBody.banStatus.banned, false);
 
     // Anti-clone: block site copier UA, sensitive paths, and hotlinking
     const cloneRes = await fetch(`http://127.0.0.1:${port}/`, {
@@ -315,8 +316,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       body: JSON.stringify({
         maintenanceMode: false,
         videoChatEnabled: true,
-        appLatestVersion: '6.0',
-        appLatestVersionCode: 12,
+        appLatestVersion: '6.1',
+        appLatestVersionCode: 13,
         appForceUpdate: false
       })
     });
@@ -565,4 +566,29 @@ test('Shadda Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules
   assert.equal(fourth.ok, true);
   assert.equal(fourth.started, true);
   assert.equal(arena.getQueueCounts().activeTables, 1);
+});
+
+test('RateLimiter strictBan enforces instant 24h platform ban and 7-day escalation for repeat video violations', () => {
+  const rl = new RateLimiter();
+  try {
+    const first = rl.strictBan('offender_hash_1', 1440, '🔞 تعري أو محتوى إباحي', true);
+    assert.equal(first.banned, true);
+    assert.equal(first.durationMinutes, 1440);
+    assert.equal(first.strikes, 1);
+
+    const status = rl.isBanned('offender_hash_1');
+    assert.equal(status.banned, true);
+    assert.equal(status.severe, true);
+    assert.ok(status.remainingSec > 1400 * 60);
+
+    const connAttempt = rl.registerConnection('offender_hash_1', 0);
+    assert.equal(connAttempt.allowed, false);
+
+    // Repeat offense escalates immediately to 7 days (10080 minutes)
+    const second = rl.strictBan('offender_hash_1', 1440, '🔞 تعري أو محتوى إباحي', true);
+    assert.equal(second.durationMinutes, 10080);
+    assert.equal(second.strikes, 2);
+  } finally {
+    rl.destroy();
+  }
 });
