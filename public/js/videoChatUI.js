@@ -123,6 +123,7 @@
       }
       if (dom.videoBlurToggleBtn) {
         dom.videoBlurToggleBtn.textContent = state.remoteBlurred ? t('videoRevealShort') : t('videoBlurBtn');
+        dom.videoBlurToggleBtn.classList.toggle('is-off', state.remoteBlurred);
       }
     }
 
@@ -295,7 +296,8 @@
         dom.remoteVideo.setAttribute('webkit-playsinline', '');
         dom.remoteVideo.play().catch(() => {});
         dom.remoteWaitingOverlay.classList.add('hidden');
-        setRemoteBlur(true); // Start blurred for safety until user taps Reveal
+        // لا نعيد فرض التمويه إذا كان المستخدم قد ضغط «إظهار» بالفعل لهذه المكالمة
+        setRemoteBlur(state.remoteBlurred);
       };
 
       pc.onconnectionstatechange = () => {
@@ -516,6 +518,7 @@
         dom.videoStatusBadge.textContent = t('videoConnecting');
         dom.remoteWaitingOverlay.classList.remove('hidden');
         dom.remoteWaitingText.textContent = t('videoConnecting');
+        setRemoteBlur(true); // يبدأ كل غريب جديد مموّهاً تلقائياً لحمايتك
         appendSysLine(t('videoConnected', { country: cName }), 'success');
 
         createPeerConnection(Boolean(isInitiator));
@@ -684,7 +687,17 @@
       dom.revealVideoBtn.addEventListener('click', () => setRemoteBlur(false));
     }
     if (dom.videoBlurToggleBtn) {
-      dom.videoBlurToggleBtn.addEventListener('click', () => setRemoteBlur(!state.remoteBlurred));
+      dom.videoBlurToggleBtn.addEventListener('click', () => {
+        setRemoteBlur(!state.remoteBlurred);
+        if (!state.connectedToPartner) {
+          showToast(
+            state.remoteBlurred
+              ? (isAr() ? '🙈 التمويه التلقائي مفعّل لحمايتك عند ظهور الشريك.' : '🙈 Auto-blur shield is ON.')
+              : (isAr() ? '👁️ تم إيقاف التمويه — سيظهر الفيديو مباشرة عند الربط.' : '👁️ Blur shield OFF — video will show directly.'),
+            2500
+          );
+        }
+      });
     }
 
     if (dom.videoMuteBtn) {

@@ -3338,7 +3338,9 @@ html[dir="ltr"] .report-reason-btn {
   transition: filter 0.25s ease;
 }
 .remote-video.is-blurred {
-  filter: blur(26px) brightness(0.7);
+  -webkit-filter: blur(28px) brightness(0.55);
+  filter: blur(28px) brightness(0.55);
+  transform: scale(1.06);
 }
 .local-video {
   position: absolute;
@@ -3371,7 +3373,9 @@ html[dir="ltr"] .report-reason-btn {
   font-weight: 800;
 }
 .video-blur-overlay {
-  background: rgba(9, 13, 24, 0.45);
+  background: rgba(9, 13, 24, 0.76);
+  -webkit-backdrop-filter: blur(26px);
+  backdrop-filter: blur(26px);
 }
 .video-blur-overlay .btn-maint-retry {
   max-width: 220px;
