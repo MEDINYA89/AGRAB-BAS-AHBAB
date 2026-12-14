@@ -188,11 +188,12 @@
         throw new Error(t('videoNoCamErr'));
       }
       stopLocalMedia();
-      // تدرج ذكي في طلب الكاميرا لضمان العمل على كل الهواتف والحواسيب
+      // تدرج ذكي في طلب الكاميرا لضمان العمل على كل الهواتف والحواسيب (حتى بدون كاميرا)
       const attempts = [
         { video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } }, audio: true },
         { video: true, audio: true },
-        { video: true, audio: false }
+        { video: true, audio: false },
+        { video: false, audio: true }
       ];
       let stream = null;
       let lastErr = null;
@@ -208,12 +209,23 @@
         }
       }
       if (!stream) {
+        if (lastErr && (lastErr.name === 'NotFoundError' || lastErr.name === 'DevicesNotFoundError')) {
+          state.localStream = null;
+          state.isMuted = true;
+          state.isCamOff = true;
+          updateMediaControlLabels();
+          showToast(
+            isAr() ? '📷 لم يتم العثور على كاميرا في جهازك — تم الدخول بوضع المشاهدة فقط.' : '📷 No camera detected — joined in view-only mode.',
+            4500
+          );
+          return null;
+        }
         throw lastErr || new Error(t('videoPermDeniedErr'));
       }
       state.localStream = stream;
       state.facingMode = facingMode;
       state.isMuted = stream.getAudioTracks().length === 0;
-      state.isCamOff = false;
+      state.isCamOff = stream.getVideoTracks().length === 0;
       if (dom.localVideo) {
         dom.localVideo.srcObject = stream;
         dom.localVideo.setAttribute('playsinline', '');
@@ -248,6 +260,14 @@
         state.localStream.getTracks().forEach((track) => {
           pc.addTrack(track, state.localStream);
         });
+      } else {
+        // السماح باستقبال فيديو وصوت الطرف الآخر حتى لو كان جهازك بدون كاميرا
+        try {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        } catch {
+          // ignore
+        }
       }
 
       pc.onicecandidate = (evt) => {
@@ -550,7 +570,7 @@
 
     function updateVideoCount(n) {
       if (dom.landingVideoCount && typeof n === 'number') {
-        dom.landingVideoCount.textContent = String(n * 2);
+        dom.landingVideoCount.textContent = String(Math.max(0, n));
       }
     }
 

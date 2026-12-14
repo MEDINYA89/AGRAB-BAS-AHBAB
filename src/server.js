@@ -263,6 +263,7 @@ function createAppServer() {
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
       videoRoomsCount: videoRooms.size,
+      videoUsersCount: videoRooms.size * 2 + videoQueue.length,
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   });
@@ -844,6 +845,7 @@ function createAppServer() {
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
       videoRoomsCount: videoRooms.size,
+      videoUsersCount: videoRooms.size * 2 + videoQueue.length,
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   }
@@ -2150,7 +2152,7 @@ function createAppServer() {
       const myCountry = sock.data.detectedCountry || config.WORLD_COUNTRIES[0];
       const matchIdx = videoQueue.findIndex((other) => {
         if (other.socketId === sock.id) return false;
-        if (matchmaker.isBlockedPair(sock.data.ipHash, other.ipHash, sock.id, other.socketId)) return false;
+        if (matchmaker.isPairBlocked(sock.data.ipHash, other.ipHash, sock.id, other.socketId)) return false;
         if (prefs.lockCountry && myCountry.code !== 'ALL' && other.country.code !== myCountry.code) return false;
         if (other.lockCountry && other.country.code !== 'ALL' && myCountry.code !== other.country.code) return false;
         return true;

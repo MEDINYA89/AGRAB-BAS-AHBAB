@@ -706,7 +706,7 @@
       }
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, videoRoomsCount, totalVisits }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, videoRoomsCount, videoUsersCount, totalVisits }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
@@ -717,8 +717,9 @@
       if (cardArenaCtrl && cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cardArenaCounts);
       }
-      if (videoChatCtrl && typeof videoRoomsCount === 'number') {
-        videoChatCtrl.updateVideoCount(videoRoomsCount);
+      if (videoChatCtrl) {
+        const vCount = typeof videoUsersCount === 'number' ? videoUsersCount : (typeof videoRoomsCount === 'number' ? videoRoomsCount * 2 : null);
+        if (vCount !== null) videoChatCtrl.updateVideoCount(vCount);
       }
       if (typeof waiting === 'number') state.liveStats.waiting = waiting;
       if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
@@ -974,8 +975,9 @@
       if (cardArenaCtrl && cfg.cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cfg.cardArenaCounts);
       }
-      if (videoChatCtrl && typeof cfg.videoRoomsCount === 'number') {
-        videoChatCtrl.updateVideoCount(cfg.videoRoomsCount);
+      if (videoChatCtrl) {
+        const vCount = typeof cfg.videoUsersCount === 'number' ? cfg.videoUsersCount : (typeof cfg.videoRoomsCount === 'number' ? cfg.videoRoomsCount * 2 : null);
+        if (vCount !== null) videoChatCtrl.updateVideoCount(vCount);
       }
 
       applyMaintenanceState(Boolean(cfg.maintenanceMode), cfg.maintenanceMessage);
