@@ -1339,13 +1339,35 @@ select {
   position: absolute;
   top: 10px;
   inset-inline-end: 10px;
-  padding: 2px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 4px 11px;
   border-radius: 999px;
-  background: rgba(9, 13, 24, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  font-size: 0.7rem;
+  background: rgba(9, 13, 24, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  font-size: 0.78rem;
   font-weight: 800;
-  color: #cffafe;
+  color: #f8fafc;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.tile-badge b {
+  color: #34d399;
+  font-size: 0.88rem;
+  font-weight: 900;
+}
+.tile-badge-live {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(6, 18, 28, 0.86);
+}
+.live-dot-sm {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  flex-shrink: 0;
 }
 
 /* نافذة اختيار ديوانية الدولة */
@@ -2051,10 +2073,10 @@ select {
     font-size: 0.69rem;
   }
   .tile-badge {
-    top: 7px;
-    inset-inline-end: 7px;
-    font-size: 0.64rem;
-    padding: 2px 7px;
+    top: 8px;
+    inset-inline-end: 8px;
+    font-size: 0.74rem;
+    padding: 3px 9px;
   }
 
   /* شاشة المحادثة والديوانية بملء ارتفاع الشاشة الديناميكي (100dvh) */

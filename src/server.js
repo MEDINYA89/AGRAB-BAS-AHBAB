@@ -2124,13 +2124,20 @@ function createAppServer() {
     // =========================================================================
     function removeFromVideoQueue(sockId) {
       const idx = videoQueue.findIndex((q) => q.socketId === sockId);
-      if (idx !== -1) videoQueue.splice(idx, 1);
+      if (idx !== -1) {
+        videoQueue.splice(idx, 1);
+        return true;
+      }
+      return false;
     }
 
     function leaveVideoRoomCleanly(sock, notifyPartner = true, reasonText = null) {
-      removeFromVideoQueue(sock.id);
+      const wasQueued = removeFromVideoQueue(sock.id);
       const vRoomId = socketToVideoRoom.get(sock.id);
-      if (!vRoomId) return;
+      if (!vRoomId) {
+        if (wasQueued) broadcastStats();
+        return;
+      }
       const room = videoRooms.get(vRoomId);
       socketToVideoRoom.delete(sock.id);
       if (!room) return;
