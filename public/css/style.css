@@ -3236,3 +3236,27 @@ html[dir="ltr"] .report-reason-btn {
   color: #cbd5e1;
   margin-top: 2px;
 }
+
+@media (max-width: 560px) {
+  .topbar-inner {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .topbar-actions {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .apk-pill .pill-label,
+  .friends-pill .pill-label {
+    display: none;
+  }
+  .icon-pill {
+    padding: 6px 8px;
+    font-size: 0.76rem;
+  }
+  .online-badge {
+    padding: 5px 8px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+}
