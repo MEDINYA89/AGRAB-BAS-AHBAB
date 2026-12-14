@@ -56,6 +56,7 @@ class AnalyticsStore {
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
+      baseVisitsOffset: 180000,
       appLatestVersion: '5.6',
       appLatestVersionCode: 11,
       appMinVersionCode: 1,
@@ -232,6 +233,12 @@ class AnalyticsStore {
     if (typeof patch.maintenanceMessage === 'string' && patch.maintenanceMessage.trim()) {
       this.settings.maintenanceMessage = patch.maintenanceMessage.trim().slice(0, 220);
     }
+    if (patch.baseVisitsOffset !== undefined) {
+      const offset = Math.floor(Number(patch.baseVisitsOffset));
+      if (Number.isFinite(offset) && offset >= 0 && offset <= 1000000000) {
+        this.settings.baseVisitsOffset = offset;
+      }
+    }
     if (typeof patch.appLatestVersion === 'string' && patch.appLatestVersion.trim()) {
       this.settings.appLatestVersion = patch.appLatestVersion.trim().slice(0, 24);
     }
@@ -274,7 +281,7 @@ class AnalyticsStore {
   }
 
   getTotalVisitsSinceLaunch() {
-    let sum = 0;
+    let sum = Number(this.settings.baseVisitsOffset) || 0;
     for (const d of Object.values(this.days)) {
       sum += Number(d && d.visits) || 0;
     }
