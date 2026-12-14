@@ -5,6 +5,8 @@
   const ICE_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' },
+    { urls: 'stun:stun3.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
@@ -20,6 +22,7 @@
       inVideo: false,
       connectedToPartner: false,
       localStream: null,
+      remoteStream: null,
       pc: null,
       pendingIce: [],
       remoteDescSet: false,
@@ -152,11 +155,13 @@
     function closePeerConnection() {
       state.remoteDescSet = false;
       state.pendingIce = [];
+      state.remoteStream = null;
       if (state.pc) {
         try {
           state.pc.onicecandidate = null;
           state.pc.ontrack = null;
           state.pc.onconnectionstatechange = null;
+          state.pc.oniceconnectionstatechange = null;
           state.pc.close();
         } catch {
           // ignore
@@ -183,16 +188,36 @@
         throw new Error(t('videoNoCamErr'));
       }
       stopLocalMedia();
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: true
-      });
+      // تدرج ذكي في طلب الكاميرا لضمان العمل على كل الهواتف والحواسيب
+      const attempts = [
+        { video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } }, audio: true },
+        { video: true, audio: true },
+        { video: true, audio: false }
+      ];
+      let stream = null;
+      let lastErr = null;
+      for (const constraints of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(constraints);
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError')) {
+            break;
+          }
+        }
+      }
+      if (!stream) {
+        throw lastErr || new Error(t('videoPermDeniedErr'));
+      }
       state.localStream = stream;
       state.facingMode = facingMode;
-      state.isMuted = false;
+      state.isMuted = stream.getAudioTracks().length === 0;
       state.isCamOff = false;
       if (dom.localVideo) {
         dom.localVideo.srcObject = stream;
+        dom.localVideo.setAttribute('playsinline', '');
+        dom.localVideo.setAttribute('webkit-playsinline', '');
         dom.localVideo.play().catch(() => {});
       }
       updateMediaControlLabels();
@@ -213,7 +238,10 @@
     function createPeerConnection(isInitiator) {
       closePeerConnection();
       const socket = getSocket();
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const pc = new RTCPeerConnection({
+        iceServers: ICE_SERVERS,
+        iceCandidatePoolSize: 4
+      });
       state.pc = pc;
 
       if (state.localStream) {
@@ -229,12 +257,25 @@
       };
 
       pc.ontrack = (evt) => {
-        if (dom.remoteVideo && evt.streams && evt.streams[0]) {
-          dom.remoteVideo.srcObject = evt.streams[0];
-          dom.remoteVideo.play().catch(() => {});
-          dom.remoteWaitingOverlay.classList.add('hidden');
-          setRemoteBlur(true); // Start blurred for safety until user taps Reveal
+        if (!dom.remoteVideo) return;
+        let stream = (evt.streams && evt.streams[0]) || state.remoteStream;
+        if (!stream) {
+          stream = new MediaStream();
+          state.remoteStream = stream;
         }
+        if (!evt.streams || !evt.streams[0]) {
+          if (evt.track && !stream.getTracks().includes(evt.track)) {
+            stream.addTrack(evt.track);
+          }
+        }
+        if (dom.remoteVideo.srcObject !== stream) {
+          dom.remoteVideo.srcObject = stream;
+        }
+        dom.remoteVideo.setAttribute('playsinline', '');
+        dom.remoteVideo.setAttribute('webkit-playsinline', '');
+        dom.remoteVideo.play().catch(() => {});
+        dom.remoteWaitingOverlay.classList.add('hidden');
+        setRemoteBlur(true); // Start blurred for safety until user taps Reveal
       };
 
       pc.onconnectionstatechange = () => {
@@ -243,8 +284,22 @@
         if (st === 'connected') {
           dom.videoStatusBadge.textContent = t('videoLiveBadge');
           dom.remoteWaitingOverlay.classList.add('hidden');
-        } else if (st === 'failed' || st === 'disconnected') {
+        } else if (st === 'failed') {
+          dom.videoStatusBadge.textContent = isAr() ? '🔄 إعادة ربط...' : '🔄 Reconnecting...';
+          if (typeof pc.restartIce === 'function') {
+            try { pc.restartIce(); } catch {}
+          }
+        } else if (st === 'disconnected') {
           dom.videoStatusBadge.textContent = isAr() ? '⚠️ ضعف اتصال...' : '⚠️ Reconnecting...';
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        if (!state.pc) return;
+        const iceSt = pc.iceConnectionState;
+        if (iceSt === 'connected' || iceSt === 'completed') {
+          dom.videoStatusBadge.textContent = t('videoLiveBadge');
+          dom.remoteWaitingOverlay.classList.add('hidden');
         }
       };
 
@@ -333,12 +388,23 @@
       dom.videoStatusBadge.textContent = '🔍 ...';
 
       const scope = getMatchScope ? getMatchScope() : { matchScope: 'all', lockCountry: false };
-      socket.emit('video_start_search', { ...scope, ageConfirmed18: true }, (res) => {
-        if (res && !res.ok) {
-          showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr, 4500);
-          leaveVideoSession(true);
-        }
-      });
+      const emitSearch = () => {
+        if (!state.inVideo) return;
+        socket.emit('video_start_search', { ...scope, ageConfirmed18: true }, (res) => {
+          if (res && !res.ok) {
+            showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr, 4500);
+            leaveVideoSession(true);
+          }
+        });
+      };
+
+      if (socket.connected) {
+        emitSearch();
+      } else {
+        dom.remoteWaitingText.textContent = isAr() ? '🔄 جاري الاتصال بالخادم...' : '🔄 Connecting to server...';
+        socket.connect();
+        socket.once('connect', emitSearch);
+      }
     }
 
     function openAgeGateOrStart() {

@@ -648,8 +648,13 @@
 
   function connectSocketWithToken(clientToken) {
     socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 10,
+      transports: ['polling', 'websocket'],
+      upgrade: true,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1200,
+      reconnectionDelayMax: 6000,
+      timeout: 20000,
       auth: { token: clientToken }
     });
 
@@ -659,11 +664,18 @@
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {
-      const msg = (err && err.message) || '';
-      // تجديد رمز الجلسة تلقائياً بصمت في حال إعادة تشغيل الخادم أو انتهاء الصلاحية
+      const msg = String((err && err.message) || '');
+      const lower = msg.toLowerCase();
+      // تجديد رمز الجلسة تلقائياً بصمت في حال إعادة تشغيل الخادم أو انقطاع مؤقت للنقل
+      const isTransientTransport =
+        lower.includes('websocket') ||
+        lower.includes('xhr poll') ||
+        lower.includes('timeout') ||
+        lower.includes('transport');
+
       if (
         !refreshingToken &&
-        (msg.includes('غير مصرح') || msg.includes('انتهت صلاحية') || msg.includes('مفقود'))
+        (isTransientTransport || msg.includes('غير مصرح') || msg.includes('انتهت صلاحية') || msg.includes('مفقود'))
       ) {
         refreshingToken = true;
         try {
@@ -671,19 +683,27 @@
           const res = await fetch(`${base}/api/config`, { cache: 'no-store' });
           if (res.ok) {
             const cfg = await res.json();
+            if (cfg && cfg.banStatus && cfg.banStatus.banned) {
+              applyPlatformBanOverlay(cfg.banStatus);
+              refreshingToken = false;
+              return;
+            }
             if (cfg && cfg.clientToken) {
               socket.auth = { token: cfg.clientToken };
-              socket.connect();
-              setTimeout(() => { refreshingToken = false; }, 3000);
+              if (!socket.connected) socket.connect();
+              setTimeout(() => { refreshingToken = false; }, 3500);
               return;
             }
           }
         } catch {
-          // سنعرض رسالة الخطأ بالأسفل إن فشل التجديد
+          // سنعيد المحاولة تلقائياً عبر Socket.io بدون إزعاج المستخدم بأخطاء تقنية
         }
-        refreshingToken = false;
+        setTimeout(() => { refreshingToken = false; }, 3500);
+        if (isTransientTransport) return;
       }
-      showToast(msg || 'تعذر الاتصال بالخادم حالياً.');
+      if (!isTransientTransport) {
+        showToast(msg || 'تعذر الاتصال بالخادم حالياً.');
+      }
     });
 
     socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, videoRoomsCount, totalVisits }) => {

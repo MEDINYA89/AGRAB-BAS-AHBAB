@@ -3434,22 +3434,84 @@ html[dir="ltr"] .report-reason-btn {
 }
 
 @media (max-width: 780px) {
+  .video-shell {
+    border-radius: 16px;
+  }
+  .video-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .video-meta {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .video-meta strong {
+    font-size: 0.84rem;
+  }
+  .video-top-actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+    width: 100%;
+  }
+  .video-top-actions .ctrl-btn {
+    padding: 7px 4px;
+    font-size: 0.72rem;
+    justify-content: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .video-workspace {
     grid-template-columns: 1fr;
+    min-height: 0;
     max-height: none;
   }
   .video-stage {
-    min-height: 320px;
-    height: 46dvh;
+    min-height: 300px;
+    height: 50dvh;
+    max-height: 440px;
   }
   .local-video {
-    width: 96px;
-    height: 126px;
+    top: 10px;
+    inset-inline-end: 10px;
+    width: 82px;
+    height: 110px;
+    border-radius: 12px;
+  }
+  .video-overlay {
+    padding: 16px 16px 64px;
+  }
+  .video-controls-dock {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    transform: none;
+    width: auto;
+    border-radius: 14px;
+    padding: 6px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 5px;
+  }
+  .vid-ctrl-btn {
+    padding: 7px 4px;
+    font-size: 0.7rem;
+    border-radius: 10px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .video-side-chat {
     border-inline-start: none;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    height: 220px;
+    height: 185px;
+  }
+  .video-chat-form .chat-input {
+    min-width: 0;
+    flex: 1;
   }
 }
 @media (max-width: 560px) {

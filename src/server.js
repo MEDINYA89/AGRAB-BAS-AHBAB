@@ -369,8 +369,9 @@ function createAppServer() {
 
   const io = new Server(server, {
     maxHttpBufferSize: 1.2 * 1024 * 1024, // 1.2 MB لدعم الصور المضغوطة والرسائل الصوتية القصيرة بأمان
-    pingTimeout: 10000,
-    pingInterval: 10000,
+    pingTimeout: 30000, // مهلة 30 ثانية لمنع فصل الاتصال أثناء نافذة إذن الكاميرا على الهواتف
+    pingInterval: 20000,
+    transports: ['polling', 'websocket'],
     cors: {
       origin: (origin, callback) => {
         if (!origin) return callback(null, true);
