@@ -33,7 +33,8 @@
       mutualStatus: 'idle',
       autoNextTimer: null,
       ageConfirmed18: false,
-      selectedVideoReason: 'nudity'
+      selectedVideoReason: 'nudity',
+      pendingEvidenceSnapshot: null
     };
 
     try {
@@ -459,8 +460,31 @@
       });
     }
 
+    function captureReportEvidenceFrame() {
+      try {
+        const vid = dom.remoteVideo;
+        if (!vid || !vid.videoWidth || !vid.videoHeight) return null;
+        const maxW = 420;
+        const scale = Math.min(1, maxW / vid.videoWidth);
+        const w = Math.max(120, Math.round(vid.videoWidth * scale));
+        const h = Math.max(90, Math.round(vid.videoHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return null;
+        ctx.drawImage(vid, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+        return dataUrl && dataUrl.length <= 210000 ? dataUrl : null;
+      } catch {
+        return null;
+      }
+    }
+
     function openVideoReportModal() {
       if (!state.connectedToPartner) return;
+      // التقاط لقطة إثبات واحدة فقط لحظة فتح نافذة البلاغ (مُعلَن عنها في شروط +18) قبل التمويه الفوري
+      state.pendingEvidenceSnapshot = captureReportEvidenceFrame();
       // تمويه فوري لكاميرا المخالف لحظة الضغط على إبلاغ لحماية عين المستخدم
       setRemoteBlur(true);
       setVideoReportReason('nudity');
@@ -468,6 +492,7 @@
     }
 
     function closeVideoReportModal() {
+      state.pendingEvidenceSnapshot = null;
       if (dom.videoReportModal) dom.videoReportModal.classList.add('hidden');
     }
 
@@ -656,9 +681,10 @@
       dom.confirmVideoReportBtn.addEventListener('click', () => {
         const socket = getSocket();
         const reason = state.selectedVideoReason || 'nudity';
+        const evidenceSnapshot = state.pendingEvidenceSnapshot || null;
         closeVideoReportModal();
         if (!socket || !state.connectedToPartner) return;
-        socket.emit('video_report', { reason }, (res) => {
+        socket.emit('video_report', { reason, evidenceSnapshot }, (res) => {
           const hrs = res && res.bannedMinutes ? Math.max(1, Math.round(res.bannedMinutes / 60)) : 24;
           showToast(
             isAr()

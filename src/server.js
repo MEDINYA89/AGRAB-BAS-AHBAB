@@ -80,6 +80,25 @@ function createAppServer() {
   const videoQueue = []; // Array<{ socketId, ipHash, country, matchScope, lockCountry, joinedAt }>
   const videoRooms = new Map(); // roomId -> { roomId, socketA, socketB, ipHashA, ipHashB, countryA, countryB, createdAt }
   const socketToVideoRoom = new Map(); // socketId -> roomId
+  const videoActiveSockets = new Set(); // كل المتواجدين حالياً داخل قسم الفيديو (بما في ذلك أثناء الانتقال)
+  // مخزن مؤقت في الذاكرة RAM فقط للقطة واحدة لحظة الإبلاغ الفعلي (تُحذف تلقائياً بعد 24 ساعة أو عند مسح السجل)
+  const videoReportEvidence = new Map(); // evidenceId -> { dataUrl, ipHash, reasonLabel, country, createdAt }
+  const MAX_EVIDENCE_ITEMS = 40;
+  const EVIDENCE_TTL_MS = 24 * 60 * 60 * 1000;
+
+  function pruneVideoReportEvidence() {
+    const now = Date.now();
+    for (const [id, item] of videoReportEvidence.entries()) {
+      if (now - item.createdAt > EVIDENCE_TTL_MS) {
+        videoReportEvidence.delete(id);
+      }
+    }
+    while (videoReportEvidence.size > MAX_EVIDENCE_ITEMS) {
+      const oldestKey = videoReportEvidence.keys().next().value;
+      if (!oldestKey) break;
+      videoReportEvidence.delete(oldestKey);
+    }
+  }
 
   const REPORT_REASON_LABELS = {
     profanity: 'ألفاظ غير لائقة / إساءة',
@@ -263,7 +282,7 @@ function createAppServer() {
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
       videoRoomsCount: videoRooms.size,
-      videoUsersCount: videoRooms.size * 2 + videoQueue.length,
+      videoUsersCount: getVideoLiveUsersCount(),
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   });
@@ -588,6 +607,7 @@ function createAppServer() {
         webUsers: breakdown.webUsers,
         activeRooms: roomActivity.size,
         activeVideoRooms: videoRooms.size,
+        videoUsersCount: getVideoLiveUsersCount(),
         videoWaitingQueue: videoQueue.length,
         activeVideoRoomsList: Array.from(videoRooms.values()).map((vr) => ({
           roomId: vr.roomId,
@@ -763,7 +783,30 @@ function createAppServer() {
 
   app.post('/api/admin/incidents/clear', requireAdmin, (_req, res) => {
     const cleared = analytics.clearIncidents();
+    videoReportEvidence.clear();
     return res.json({ ok: true, cleared });
+  });
+
+  // عرض لقطة إثبات واحدة فقط لبلاغ فيديو فعلي (للمشرف المصادق عليه فقط — مخزنة مؤقتاً بالذاكرة RAM)
+  app.get('/api/admin/evidence/:id', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    pruneVideoReportEvidence();
+    const id = String(req.params.id || '').trim();
+    const item = videoReportEvidence.get(id);
+    if (!item) {
+      return res.status(404).json({ ok: false, error: 'اللقطة غير متوفرة أو انتهت صلاحيتها المؤقتة.' });
+    }
+    return res.json({
+      ok: true,
+      evidence: {
+        id,
+        dataUrl: item.dataUrl,
+        ipHash: item.ipHash,
+        reasonLabel: item.reasonLabel,
+        country: item.country,
+        createdAt: item.createdAt
+      }
+    });
   });
 
   app.get('/api/admin/backup', requireAdmin, (_req, res) => {
@@ -861,6 +904,20 @@ function createAppServer() {
   // =========================================================================
   // منطق الاتصال اللحظي Socket.io
   // =========================================================================
+  function getVideoLiveUsersCount(excludeSocketId = null) {
+    let activeCount = 0;
+    for (const sid of Array.from(videoActiveSockets)) {
+      if (sid === excludeSocketId) continue;
+      const s = io.sockets.sockets.get(sid);
+      if (s && s.connected) {
+        activeCount += 1;
+      } else {
+        videoActiveSockets.delete(sid);
+      }
+    }
+    return Math.max(activeCount, videoRooms.size * 2 + videoQueue.length);
+  }
+
   function broadcastStats(excludeSocketId = null) {
     io.emit('platform_stats', {
       online: getRealOnlineCount(excludeSocketId),
@@ -870,7 +927,7 @@ function createAppServer() {
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
       videoRoomsCount: videoRooms.size,
-      videoUsersCount: videoRooms.size * 2 + videoQueue.length,
+      videoUsersCount: getVideoLiveUsersCount(excludeSocketId),
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   }
@@ -2156,11 +2213,12 @@ function createAppServer() {
       return false;
     }
 
-    function leaveVideoRoomCleanly(sock, notifyPartner = true, reasonText = null) {
+    function leaveVideoRoomCleanly(sock, notifyPartner = true, reasonText = null, exitedVideoMode = false) {
       const wasQueued = removeFromVideoQueue(sock.id);
+      const wasActive = exitedVideoMode ? videoActiveSockets.delete(sock.id) : false;
       const vRoomId = socketToVideoRoom.get(sock.id);
       if (!vRoomId) {
-        if (wasQueued) broadcastStats();
+        if (wasQueued || wasActive) broadcastStats();
         return;
       }
       const room = videoRooms.get(vRoomId);
@@ -2266,7 +2324,8 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
-      leaveVideoRoomCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, false);
+      videoActiveSockets.add(socket.id);
 
       const prefs = {
         matchScope: payload.matchScope === 'same_country' ? 'same_country' : 'all',
@@ -2329,13 +2388,14 @@ function createAppServer() {
     });
 
     socket.on('video_skip', () => {
-      leaveVideoRoomCleanly(socket, true);
+      videoActiveSockets.add(socket.id);
+      leaveVideoRoomCleanly(socket, true, null, false);
       const prefs = socket.data.lastVideoPrefs || { matchScope: 'all', lockCountry: false };
       matchOrQueueVideo(socket, prefs);
     });
 
     socket.on('video_leave', () => {
-      leaveVideoRoomCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
     });
 
     socket.on('video_report', (payload = {}, ack) => {
@@ -2405,13 +2465,31 @@ function createAppServer() {
           ? `${Math.round(banOutcome.durationMinutes / 1440)} يوم`
           : `${Math.round(banOutcome.durationMinutes / 60)} ساعة`;
 
+      // حفظ لقطة إثبات واحدة فقط في الذاكرة RAM عند إرسال بلاغ فعلي (بعد فحصها أمنياً)
+      let savedEvidenceId = null;
+      if (payload && typeof payload.evidenceSnapshot === 'string' && payload.evidenceSnapshot.length <= 220000) {
+        const checkedSnap = validateMediaDataUrl('image', payload.evidenceSnapshot);
+        if (checkedSnap && checkedSnap.ok && checkedSnap.dataUrl) {
+          pruneVideoReportEvidence();
+          savedEvidenceId = `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+          videoReportEvidence.set(savedEvidenceId, {
+            dataUrl: checkedSnap.dataUrl,
+            ipHash: partnerIpHash,
+            reasonLabel: rule.labelAr,
+            country: partnerCountryCode,
+            createdAt: Date.now()
+          });
+        }
+      }
+
       analytics.recordIncident('video_violation', {
         ipHash: partnerIpHash,
         country: partnerCountryCode,
-        note: `فيديو — ${rule.labelAr} ← حظر فوري من المنصة (${durLabelAr} • مخالفة #${banOutcome.strikes})`
+        evidenceId: savedEvidenceId,
+        note: `فيديو — ${rule.labelAr} ← حظر فوري من المنصة (${durLabelAr} • مخالفة #${banOutcome.strikes})${savedEvidenceId ? ' • 📸 لقطة إثبات مرفقة' : ''}`
       });
 
-      leaveVideoRoomCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, false);
 
       // طرد جميع اتصالات المخالف من كامل المنصة فوراً (فيديو + دردشة + شدّة + ديوانيات)
       let kickedCount = 0;
@@ -2420,7 +2498,7 @@ function createAppServer() {
           disconnectFromCurrentRoom(s, true, 'تم طرد الطرف الآخر وحظره من المنصة لمخالفة سياسة الأمان.');
           leavePublicRoom(s);
           leaveCardTableCleanly(s, true);
-          leaveVideoRoomCleanly(s, true);
+          leaveVideoRoomCleanly(s, true, null, true);
           s.emit('platform_banned', {
             reasonAr: rule.labelAr,
             reasonEn: rule.labelEn,
@@ -2482,7 +2560,7 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
-      leaveVideoRoomCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
       rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
       broadcastStats(socket.id);
       if (prevUid) notifyFriendsOfPresenceChange(prevUid, socket.id);

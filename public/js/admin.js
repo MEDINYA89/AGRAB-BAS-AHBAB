@@ -145,6 +145,13 @@
     clearIncidentsBtn: document.getElementById('clearIncidentsBtn'),
     incidentFilters: document.getElementById('incidentFilters'),
     incidentsBody: document.getElementById('incidentsBody'),
+    evidenceModal: document.getElementById('evidenceModal'),
+    closeEvidenceBtn: document.getElementById('closeEvidenceBtn'),
+    evidenceMetaText: document.getElementById('evidenceMetaText'),
+    evidenceImg: document.getElementById('evidenceImg'),
+    toggleEvidenceBlurBtn: document.getElementById('toggleEvidenceBlurBtn'),
+    evidenceBan7dBtn: document.getElementById('evidenceBan7dBtn'),
+    evidenceUnbanBtn: document.getElementById('evidenceUnbanBtn'),
     toastHost: document.getElementById('toastHost')
   };
 
@@ -241,7 +248,7 @@
     }
     dom.liveRooms.textContent = String(live.activeRooms);
     if (dom.liveVideoRoomsSub) {
-      dom.liveVideoRoomsSub.textContent = `📹 فيديو مباشر: ${live.activeVideoRooms || 0} • انتظار: ${live.videoWaitingQueue || 0}`;
+      dom.liveVideoRoomsSub.textContent = `📹 متصلو الفيديو: ${live.videoUsersCount || 0} (مكالمات: ${live.activeVideoRooms || 0} • انتظار: ${live.videoWaitingQueue || 0})`;
     }
     dom.livePublicUsers.textContent = String(live.publicRoomUsers || 0);
     if (dom.liveCardTables) dom.liveCardTables.textContent = String(live.activeCardTables || 0);
@@ -690,6 +697,13 @@
       tr.appendChild(el('td', '', item.note || '-'));
 
       const actionTd = el('td');
+      const actionsWrap = el('div', 'row-actions-inline');
+      if (item.evidenceId) {
+        const evBtn = el('button', 'btn-ev-xs', '📸 لقطة البلاغ');
+        evBtn.type = 'button';
+        evBtn.addEventListener('click', () => openEvidenceModal(item.evidenceId, item));
+        actionsWrap.appendChild(evBtn);
+      }
       if (item.actorHash) {
         const banBtn = el('button', 'btn-ban-xs', '🚫 حظر 30 د');
         banBtn.type = 'button';
@@ -703,13 +717,91 @@
             loadOverview();
           }
         });
-        actionTd.appendChild(banBtn);
+        actionsWrap.appendChild(banBtn);
+      }
+      if (actionsWrap.childNodes.length) {
+        actionTd.appendChild(actionsWrap);
       } else {
         actionTd.textContent = '—';
       }
       tr.appendChild(actionTd);
 
       dom.incidentsBody.appendChild(tr);
+    });
+  }
+
+  let currentEvidenceActorHash = null;
+  let evidenceBlurred = true;
+
+  function setEvidenceBlur(blurred) {
+    evidenceBlurred = Boolean(blurred);
+    if (dom.evidenceImg) dom.evidenceImg.classList.toggle('is-blurred', evidenceBlurred);
+    if (dom.toggleEvidenceBlurBtn) {
+      dom.toggleEvidenceBlurBtn.textContent = evidenceBlurred ? '👁️ إظهار اللقطة' : '🙈 تمويه اللقطة';
+    }
+  }
+
+  async function openEvidenceModal(evidenceId, item) {
+    const res = await api(`/api/admin/evidence/${encodeURIComponent(evidenceId)}`);
+    if (!res.ok || !res.data.ok || !res.data.evidence) {
+      showToast((res.data && res.data.error) || 'اللقطة غير متوفرة أو انتهت صلاحيتها المؤقتة.');
+      return;
+    }
+    const ev = res.data.evidence;
+    currentEvidenceActorHash = ev.ipHash || (item && item.actorHash) || null;
+    if (dom.evidenceMetaText) {
+      dom.evidenceMetaText.textContent = `${ev.reasonLabel || ''} • البصمة: ${(currentEvidenceActorHash || '').slice(0, 8)}...`;
+    }
+    if (dom.evidenceImg) {
+      dom.evidenceImg.src = ev.dataUrl;
+    }
+    setEvidenceBlur(true);
+    if (dom.evidenceModal) dom.evidenceModal.classList.remove('hidden');
+  }
+
+  if (dom.closeEvidenceBtn) {
+    dom.closeEvidenceBtn.addEventListener('click', () => {
+      if (dom.evidenceModal) dom.evidenceModal.classList.add('hidden');
+      if (dom.evidenceImg) dom.evidenceImg.removeAttribute('src');
+    });
+  }
+  if (dom.evidenceModal) {
+    dom.evidenceModal.addEventListener('click', (e) => {
+      if (e.target === dom.evidenceModal) {
+        dom.evidenceModal.classList.add('hidden');
+        if (dom.evidenceImg) dom.evidenceImg.removeAttribute('src');
+      }
+    });
+  }
+  if (dom.toggleEvidenceBlurBtn) {
+    dom.toggleEvidenceBlurBtn.addEventListener('click', () => setEvidenceBlur(!evidenceBlurred));
+  }
+  if (dom.evidenceBan7dBtn) {
+    dom.evidenceBan7dBtn.addEventListener('click', async () => {
+      if (!currentEvidenceActorHash) return;
+      const res = await api('/api/admin/bans/ban', {
+        method: 'POST',
+        body: JSON.stringify({ ipHash: currentEvidenceActorHash, minutes: 10080 })
+      });
+      if (res.ok) {
+        showToast('🚫 تم تأكيد المخالفة وتمديد حظر المستخدم لمدة 7 أيام كاملة!');
+        if (dom.evidenceModal) dom.evidenceModal.classList.add('hidden');
+        loadOverview();
+      }
+    });
+  }
+  if (dom.evidenceUnbanBtn) {
+    dom.evidenceUnbanBtn.addEventListener('click', async () => {
+      if (!currentEvidenceActorHash) return;
+      const res = await api('/api/admin/bans/unban', {
+        method: 'POST',
+        body: JSON.stringify({ ipHash: currentEvidenceActorHash })
+      });
+      if (res.ok) {
+        showToast('✅ تم فك الحظر عن المستخدم بنجاح.');
+        if (dom.evidenceModal) dom.evidenceModal.classList.add('hidden');
+        loadOverview();
+      }
     });
   }
 

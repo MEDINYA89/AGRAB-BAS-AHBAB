@@ -204,6 +204,7 @@ class AnalyticsStore {
       country: details.country || 'ALL',
       actorRef: details.ipHash ? `${String(details.ipHash).slice(0, 8)}...` : 'مجهول',
       actorHash: details.ipHash || null,
+      evidenceId: details.evidenceId || null,
       note: details.note || ''
     });
 
