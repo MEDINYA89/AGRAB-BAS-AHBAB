@@ -167,6 +167,9 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     const csp = healthRes.headers.get('content-security-policy') || '';
     assert.ok(csp.includes("default-src 'self'"));
     assert.ok(!csp.includes('unsafe-eval'));
+    const perms = healthRes.headers.get('permissions-policy') || '';
+    assert.ok(perms.includes('camera=(self)'));
+    assert.ok(perms.includes('microphone=(self)'));
     const healthBody = await healthRes.json();
     assert.equal(healthBody.status, 'ok');
 
@@ -178,6 +181,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.equal(cfgBody.detectedCountry.code, 'SA');
     assert.ok(Array.isArray(cfgBody.countries) && cfgBody.countries.length > 10);
     assert.ok(typeof cfgBody.clientToken === 'string' && cfgBody.clientToken.includes('.'));
+    assert.equal(typeof cfgBody.videoChatEnabled, 'boolean');
+    assert.equal(typeof cfgBody.videoRoomsCount, 'number');
 
     // Anti-clone: block site copier UA, sensitive paths, and hotlinking
     const cloneRes = await fetch(`http://127.0.0.1:${port}/`, {
@@ -309,8 +314,9 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '5.6',
-        appLatestVersionCode: 11,
+        videoChatEnabled: true,
+        appLatestVersion: '6.0',
+        appLatestVersionCode: 12,
         appForceUpdate: false
       })
     });

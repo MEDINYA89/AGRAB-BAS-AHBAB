@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=5.9" />
+  <link rel="stylesheet" href="/css/style.css?v=6.0" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -98,18 +98,25 @@
 
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <div class="dual-cta-grid tri-cta-grid">
+      <div class="dual-cta-grid quad-cta-grid">
         <button id="startChatBtn" type="button" class="action-tile tile-random">
           <span class="tile-icon">💬</span>
           <strong class="tile-title" data-i18n="startRandomTitle">1-on-1 Random Chat</strong>
           <span class="tile-sub" data-i18n="startRandomSub">Meet strangers worldwide + Chess, Cards &amp; 5 games</span>
         </button>
 
+        <button id="startVideoChatBtn" type="button" class="action-tile tile-video">
+          <span class="tile-badge"><span data-i18n="videoLivePill">Live:</span> <b id="landingVideoCount">0</b></span>
+          <span class="tile-icon">📹</span>
+          <strong class="tile-title" data-i18n="videoChatTitle">Random Video Chat</strong>
+          <span class="tile-sub" data-i18n="videoChatSub">Live WebRTC camera chat worldwide with safety blur shield</span>
+        </button>
+
         <button id="openCardLobbyBtn" type="button" class="action-tile tile-cards">
           <span class="tile-badge"><span data-i18n="cardArenaBadge">Tables:</span> <b id="landingCardTablesCount">0</b></span>
           <span class="tile-icon">🃏</span>
           <strong class="tile-title" data-i18n="cardArenaTitle">Shadda</strong>
-          <span class="tile-sub" data-i18n="cardArenaSub">Latsh • Pinakol (Hand) • Basra — Play with strangers &amp; friends</span>
+          <span class="tile-sub" data-i18n="cardArenaSub">4-Player &amp; 2-Player • Latsh • Pinakol • Basra + Invite Link</span>
         </button>
 
         <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
@@ -347,6 +354,53 @@
           <input id="cardMiniChatInput" type="text" maxlength="160" autocomplete="off" data-i18n-placeholder="cardChatPlaceholder" placeholder="Quick table chat..." class="chat-input" />
           <button type="submit" class="btn-send" data-i18n="send">Send</button>
         </form>
+      </div>
+    </section>
+    <!-- 5. Omegle-Style Random Video Chat View (WebRTC P2P + Safety Blur Shield) -->
+    <section id="videoChatView" class="video-shell glass hidden" aria-label="Random Video Chat">
+      <div class="video-topbar">
+        <div class="video-meta">
+          <strong id="videoPartnerLabel" data-i18n="videoSearching">📹 Searching for a video partner...</strong>
+          <span id="videoStatusBadge" class="video-status-pill">🔍 ...</span>
+        </div>
+        <div class="video-top-actions">
+          <button id="videoKeepInTouchBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="btnKeepInTouch">🤝 Keep in Touch</button>
+          <button id="videoReportBtn" type="button" class="ctrl-btn ctrl-danger" disabled data-i18n="btnReport">🚩 Report</button>
+          <button id="videoNextBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="btnNext">Next ⏭️</button>
+          <button id="videoExitBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="btnExit">🧹 Exit</button>
+        </div>
+      </div>
+
+      <div class="video-workspace">
+        <div class="video-stage">
+          <video id="remoteVideo" autoplay playsinline class="remote-video is-blurred"></video>
+          <video id="localVideo" autoplay playsinline muted class="local-video"></video>
+
+          <div id="remoteWaitingOverlay" class="video-overlay">
+            <div class="card-waiting-spinner">📹</div>
+            <p id="remoteWaitingText" data-i18n="videoSearching">📹 Searching for a video partner...</p>
+          </div>
+
+          <div id="remoteBlurOverlay" class="video-blur-overlay hidden">
+            <p data-i18n="videoBlurNotice">🛡️ Video starts blurred for your safety</p>
+            <button id="revealVideoBtn" type="button" class="btn-maint-retry" data-i18n="videoRevealBtn">👁️ Reveal Video</button>
+          </div>
+
+          <div class="video-controls-dock">
+            <button id="videoMuteBtn" type="button" class="vid-ctrl-btn" data-i18n="videoMute">🎤 Mute</button>
+            <button id="videoCamBtn" type="button" class="vid-ctrl-btn" data-i18n="videoCamOff">📷 Cam Off</button>
+            <button id="videoFlipBtn" type="button" class="vid-ctrl-btn" data-i18n="videoFlipCam">🔄 Flip</button>
+            <button id="videoBlurToggleBtn" type="button" class="vid-ctrl-btn" data-i18n="videoRevealShort">👁️ Reveal</button>
+          </div>
+        </div>
+
+        <div class="video-side-chat">
+          <div id="videoChatLog" class="video-chat-log" role="log" aria-live="polite"></div>
+          <form id="videoChatForm" class="video-chat-form">
+            <input id="videoChatInput" type="text" maxlength="500" autocomplete="off" disabled data-i18n-placeholder="chatPlaceholder" placeholder="Type your message..." class="chat-input" />
+            <button type="submit" class="btn-send" data-i18n="send">Send</button>
+          </form>
+        </div>
       </div>
     </section>
   </main>
@@ -608,12 +662,13 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=5.6"></script>
+  <script src="/js/i18n.js?v=6.0"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
   <script src="/js/mediaTools.js?v=5.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
   <script src="/js/cardArenaUI.js?v=5.6"></script>
-  <script src="/js/app.js?v=5.5"></script>
+  <script src="/js/videoChatUI.js?v=6.0"></script>
+  <script src="/js/app.js?v=6.0"></script>
 </body>
 </html>

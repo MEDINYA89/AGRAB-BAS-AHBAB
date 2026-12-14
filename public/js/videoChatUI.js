@@ -1,0 +1,530 @@
+/* Omegle-Style P2P WebRTC Video Chat UI (Bilingual EN/AR + Blur-to-Reveal Safety) — Aghrab Global | Moath Mubarak */
+(function () {
+  'use strict';
+
+  const ICE_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+
+  function createVideoChatController({
+    getSocket,
+    getMatchScope,
+    showToast,
+    formatLocalTime,
+    onEnterVideo,
+    onExitVideo
+  }) {
+    const state = {
+      inVideo: false,
+      connectedToPartner: false,
+      localStream: null,
+      pc: null,
+      pendingIce: [],
+      remoteDescSet: false,
+      isMuted: false,
+      isCamOff: false,
+      facingMode: 'user',
+      remoteBlurred: true,
+      mutualStatus: 'idle',
+      autoNextTimer: null
+    };
+
+    const dom = {
+      startVideoChatBtn: document.getElementById('startVideoChatBtn'),
+      landingVideoCount: document.getElementById('landingVideoCount'),
+      videoChatView: document.getElementById('videoChatView'),
+      videoPartnerLabel: document.getElementById('videoPartnerLabel'),
+      videoStatusBadge: document.getElementById('videoStatusBadge'),
+
+      videoKeepInTouchBtn: document.getElementById('videoKeepInTouchBtn'),
+      videoReportBtn: document.getElementById('videoReportBtn'),
+      videoNextBtn: document.getElementById('videoNextBtn'),
+      videoExitBtn: document.getElementById('videoExitBtn'),
+
+      remoteVideo: document.getElementById('remoteVideo'),
+      localVideo: document.getElementById('localVideo'),
+      remoteWaitingOverlay: document.getElementById('remoteWaitingOverlay'),
+      remoteWaitingText: document.getElementById('remoteWaitingText'),
+      remoteBlurOverlay: document.getElementById('remoteBlurOverlay'),
+      revealVideoBtn: document.getElementById('revealVideoBtn'),
+
+      videoMuteBtn: document.getElementById('videoMuteBtn'),
+      videoCamBtn: document.getElementById('videoCamBtn'),
+      videoFlipBtn: document.getElementById('videoFlipBtn'),
+      videoBlurToggleBtn: document.getElementById('videoBlurToggleBtn'),
+
+      videoChatLog: document.getElementById('videoChatLog'),
+      videoChatForm: document.getElementById('videoChatForm'),
+      videoChatInput: document.getElementById('videoChatInput')
+    };
+
+    function t(key, vars) {
+      return window.I18n ? window.I18n.t(key, vars) : key;
+    }
+    function isAr() {
+      return window.I18n && window.I18n.isArabic();
+    }
+
+    function appendChatLine(text, sender, sentAt) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${sender}`;
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      bubble.textContent = text;
+      const timeEl = document.createElement('span');
+      timeEl.className = 'msg-time';
+      timeEl.textContent = formatLocalTime(sentAt);
+      row.appendChild(bubble);
+      row.appendChild(timeEl);
+      dom.videoChatLog.appendChild(row);
+      dom.videoChatLog.scrollTop = dom.videoChatLog.scrollHeight;
+    }
+
+    function appendSysLine(text, variant = '') {
+      const pill = document.createElement('div');
+      pill.className = variant ? `sys-pill ${variant}` : 'sys-pill';
+      pill.textContent = text;
+      dom.videoChatLog.appendChild(pill);
+      dom.videoChatLog.scrollTop = dom.videoChatLog.scrollHeight;
+    }
+
+    function setRemoteBlur(blurred) {
+      state.remoteBlurred = Boolean(blurred);
+      if (dom.remoteVideo) dom.remoteVideo.classList.toggle('is-blurred', state.remoteBlurred);
+      if (dom.remoteBlurOverlay) {
+        dom.remoteBlurOverlay.classList.toggle('hidden', !state.remoteBlurred || !state.connectedToPartner);
+      }
+      if (dom.videoBlurToggleBtn) {
+        dom.videoBlurToggleBtn.textContent = state.remoteBlurred ? t('videoRevealShort') : t('videoBlurBtn');
+      }
+    }
+
+    function updateMutualBtn(enabled) {
+      if (!dom.videoKeepInTouchBtn) return;
+      dom.videoKeepInTouchBtn.classList.remove('is-waiting', 'is-pulse', 'is-linked');
+      if (!enabled) {
+        dom.videoKeepInTouchBtn.disabled = true;
+        dom.videoKeepInTouchBtn.textContent = t('btnKeepInTouch');
+        return;
+      }
+      if (state.mutualStatus === 'requested') {
+        dom.videoKeepInTouchBtn.disabled = true;
+        dom.videoKeepInTouchBtn.classList.add('is-waiting');
+        dom.videoKeepInTouchBtn.textContent = t('btnKeepInTouchWaiting');
+      } else if (state.mutualStatus === 'partner_requested') {
+        dom.videoKeepInTouchBtn.disabled = false;
+        dom.videoKeepInTouchBtn.classList.add('is-pulse');
+        dom.videoKeepInTouchBtn.textContent = t('btnKeepInTouchAccept');
+      } else if (state.mutualStatus === 'linked') {
+        dom.videoKeepInTouchBtn.disabled = true;
+        dom.videoKeepInTouchBtn.classList.add('is-linked');
+        dom.videoKeepInTouchBtn.textContent = t('btnKeepInTouchDone');
+      } else {
+        dom.videoKeepInTouchBtn.disabled = false;
+        dom.videoKeepInTouchBtn.textContent = t('btnKeepInTouch');
+      }
+    }
+
+    function closePeerConnection() {
+      state.remoteDescSet = false;
+      state.pendingIce = [];
+      if (state.pc) {
+        try {
+          state.pc.onicecandidate = null;
+          state.pc.ontrack = null;
+          state.pc.onconnectionstatechange = null;
+          state.pc.close();
+        } catch {
+          // ignore
+        }
+        state.pc = null;
+      }
+      if (dom.remoteVideo) {
+        dom.remoteVideo.srcObject = null;
+      }
+    }
+
+    function stopLocalMedia() {
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((tr) => tr.stop());
+        state.localStream = null;
+      }
+      if (dom.localVideo) {
+        dom.localVideo.srcObject = null;
+      }
+    }
+
+    async function ensureLocalStream(facingMode = state.facingMode) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error(t('videoNoCamErr'));
+      }
+      stopLocalMedia();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: true
+      });
+      state.localStream = stream;
+      state.facingMode = facingMode;
+      state.isMuted = false;
+      state.isCamOff = false;
+      if (dom.localVideo) {
+        dom.localVideo.srcObject = stream;
+        dom.localVideo.play().catch(() => {});
+      }
+      updateMediaControlLabels();
+      return stream;
+    }
+
+    function updateMediaControlLabels() {
+      if (dom.videoMuteBtn) {
+        dom.videoMuteBtn.textContent = state.isMuted ? t('videoUnmute') : t('videoMute');
+        dom.videoMuteBtn.classList.toggle('is-off', state.isMuted);
+      }
+      if (dom.videoCamBtn) {
+        dom.videoCamBtn.textContent = state.isCamOff ? t('videoCamOn') : t('videoCamOff');
+        dom.videoCamBtn.classList.toggle('is-off', state.isCamOff);
+      }
+    }
+
+    function createPeerConnection(isInitiator) {
+      closePeerConnection();
+      const socket = getSocket();
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      state.pc = pc;
+
+      if (state.localStream) {
+        state.localStream.getTracks().forEach((track) => {
+          pc.addTrack(track, state.localStream);
+        });
+      }
+
+      pc.onicecandidate = (evt) => {
+        if (evt.candidate && socket) {
+          socket.emit('video_signal', { type: 'ice', candidate: evt.candidate });
+        }
+      };
+
+      pc.ontrack = (evt) => {
+        if (dom.remoteVideo && evt.streams && evt.streams[0]) {
+          dom.remoteVideo.srcObject = evt.streams[0];
+          dom.remoteVideo.play().catch(() => {});
+          dom.remoteWaitingOverlay.classList.add('hidden');
+          setRemoteBlur(true); // Start blurred for safety until user taps Reveal
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (!state.pc) return;
+        const st = pc.connectionState;
+        if (st === 'connected') {
+          dom.videoStatusBadge.textContent = t('videoLiveBadge');
+          dom.remoteWaitingOverlay.classList.add('hidden');
+        } else if (st === 'failed' || st === 'disconnected') {
+          dom.videoStatusBadge.textContent = isAr() ? '⚠️ ضعف اتصال...' : '⚠️ Reconnecting...';
+        }
+      };
+
+      if (isInitiator) {
+        pc.createOffer()
+          .then((offer) => pc.setLocalDescription(offer))
+          .then(() => {
+            if (socket && pc.localDescription) {
+              socket.emit('video_signal', { type: 'offer', sdp: pc.localDescription });
+            }
+          })
+          .catch(() => {});
+      }
+
+      return pc;
+    }
+
+    async function handleSignal(payload) {
+      const socket = getSocket();
+      if (!state.inVideo || !payload) return;
+      if (!state.pc) {
+        createPeerConnection(false);
+      }
+      const pc = state.pc;
+      if (!pc) return;
+
+      try {
+        if (payload.type === 'offer' && payload.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          state.remoteDescSet = true;
+          for (const c of state.pendingIce) {
+            await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
+          state.pendingIce = [];
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          if (socket) socket.emit('video_signal', { type: 'answer', sdp: pc.localDescription });
+        } else if (payload.type === 'answer' && payload.sdp) {
+          await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          state.remoteDescSet = true;
+          for (const c of state.pendingIce) {
+            await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+          }
+          state.pendingIce = [];
+        } else if (payload.type === 'ice' && payload.candidate) {
+          if (state.remoteDescSet) {
+            await pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+          } else {
+            state.pendingIce.push(payload.candidate);
+          }
+        }
+      } catch {
+        // ignore transient WebRTC negotiation errors
+      }
+    }
+
+    async function startVideoSession() {
+      const socket = getSocket();
+      if (!socket) {
+        showToast(isAr() ? 'جاري تجهيز الاتصال...' : 'Connecting...');
+        return;
+      }
+
+      try {
+        await ensureLocalStream('user');
+      } catch {
+        showToast(t('videoPermDeniedErr'), 5000);
+        return;
+      }
+
+      state.inVideo = true;
+      state.connectedToPartner = false;
+      state.mutualStatus = 'idle';
+      clearTimeout(state.autoNextTimer);
+      dom.videoChatLog.replaceChildren();
+      dom.videoChatInput.disabled = true;
+      dom.videoReportBtn.disabled = true;
+      updateMutualBtn(false);
+      setRemoteBlur(true);
+
+      if (onEnterVideo) onEnterVideo();
+      dom.videoChatView.classList.remove('hidden');
+      dom.remoteWaitingOverlay.classList.remove('hidden');
+      dom.remoteWaitingText.textContent = t('videoSearching');
+      dom.videoPartnerLabel.textContent = t('videoSearching');
+      dom.videoStatusBadge.textContent = '🔍 ...';
+
+      const scope = getMatchScope ? getMatchScope() : { matchScope: 'all', lockCountry: false };
+      socket.emit('video_start_search', scope, (res) => {
+        if (res && !res.ok) {
+          showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr, 4500);
+          leaveVideoSession(true);
+        }
+      });
+    }
+
+    function leaveVideoSession(skipEmit = false) {
+      clearTimeout(state.autoNextTimer);
+      const socket = getSocket();
+      if (state.inVideo && socket && !skipEmit) {
+        socket.emit('video_leave');
+      }
+      state.inVideo = false;
+      state.connectedToPartner = false;
+      state.mutualStatus = 'idle';
+      closePeerConnection();
+      stopLocalMedia();
+      dom.videoChatView.classList.add('hidden');
+      if (onExitVideo) onExitVideo();
+    }
+
+    function wireSocketEvents(socket) {
+      socket.on('video_waiting', () => {
+        if (!state.inVideo) return;
+        closePeerConnection();
+        state.connectedToPartner = false;
+        state.mutualStatus = 'idle';
+        dom.videoChatInput.disabled = true;
+        dom.videoReportBtn.disabled = true;
+        updateMutualBtn(false);
+        dom.remoteWaitingOverlay.classList.remove('hidden');
+        dom.remoteBlurOverlay.classList.add('hidden');
+        dom.remoteWaitingText.textContent = t('videoSearching');
+        dom.videoPartnerLabel.textContent = t('videoSearching');
+        dom.videoStatusBadge.textContent = '🔍 ...';
+      });
+
+      socket.on('video_matched', ({ isInitiator, partnerCountry }) => {
+        if (!state.inVideo) return;
+        clearTimeout(state.autoNextTimer);
+        state.connectedToPartner = true;
+        state.mutualStatus = 'idle';
+        dom.videoChatLog.replaceChildren();
+        dom.videoChatInput.disabled = false;
+        dom.videoReportBtn.disabled = false;
+        updateMutualBtn(true);
+
+        const flag = (partnerCountry && partnerCountry.flag) || '🌍';
+        const cName = window.I18n ? window.I18n.countryName(partnerCountry) : 'Worldwide';
+        dom.videoPartnerLabel.textContent = `${flag} ${t('strangerFrom', { country: cName })}`;
+        dom.videoStatusBadge.textContent = t('videoConnecting');
+        dom.remoteWaitingOverlay.classList.remove('hidden');
+        dom.remoteWaitingText.textContent = t('videoConnecting');
+        appendSysLine(t('videoConnected', { country: cName }), 'success');
+
+        createPeerConnection(Boolean(isInitiator));
+        if (window.ChatAudio) window.ChatAudio.playMatch();
+      });
+
+      socket.on('video_signal', handleSignal);
+
+      socket.on('video_chat_receive', ({ text, sentAt }) => {
+        if (!state.inVideo || !text) return;
+        appendChatLine(text, 'partner', sentAt);
+        if (window.ChatAudio) window.ChatAudio.playMessage();
+      });
+
+      socket.on('video_partner_left', () => {
+        if (!state.inVideo) return;
+        closePeerConnection();
+        state.connectedToPartner = false;
+        state.mutualStatus = 'idle';
+        dom.videoChatInput.disabled = true;
+        dom.videoReportBtn.disabled = true;
+        updateMutualBtn(false);
+        dom.remoteBlurOverlay.classList.add('hidden');
+        dom.remoteWaitingOverlay.classList.remove('hidden');
+        dom.remoteWaitingText.textContent = t('videoPartnerLeft');
+        appendSysLine(t('videoPartnerLeft'), 'warn');
+
+        clearTimeout(state.autoNextTimer);
+        state.autoNextTimer = setTimeout(() => {
+          if (state.inVideo && !state.connectedToPartner && socket) {
+            socket.emit('video_skip');
+          }
+        }, 1400);
+      });
+
+      socket.on('video_mutual_partner_requested', () => {
+        if (!state.inVideo) return;
+        state.mutualStatus = 'partner_requested';
+        updateMutualBtn(true);
+        appendSysLine(t('partnerWantsConnect'), 'success');
+        showToast(t('partnerWantsConnect'), 5000);
+        if (window.ChatAudio) window.ChatAudio.playMatch();
+      });
+
+      socket.on('mutual_friend_linked', () => {
+        if (state.inVideo) {
+          state.mutualStatus = 'linked';
+          updateMutualBtn(true);
+        }
+      });
+    }
+
+    function updateVideoCount(n) {
+      if (dom.landingVideoCount && typeof n === 'number') {
+        dom.landingVideoCount.textContent = String(n * 2);
+      }
+    }
+
+    // --- DOM Event Bindings ---
+    if (dom.startVideoChatBtn) {
+      dom.startVideoChatBtn.addEventListener('click', startVideoSession);
+    }
+    if (dom.videoExitBtn) {
+      dom.videoExitBtn.addEventListener('click', () => leaveVideoSession(false));
+    }
+    if (dom.videoNextBtn) {
+      dom.videoNextBtn.addEventListener('click', () => {
+        const socket = getSocket();
+        if (!socket || !state.inVideo) return;
+        clearTimeout(state.autoNextTimer);
+        closePeerConnection();
+        state.connectedToPartner = false;
+        dom.remoteWaitingOverlay.classList.remove('hidden');
+        dom.remoteWaitingText.textContent = t('videoSearching');
+        socket.emit('video_skip');
+      });
+    }
+    if (dom.videoReportBtn) {
+      dom.videoReportBtn.addEventListener('click', () => {
+        const socket = getSocket();
+        if (!socket || !state.connectedToPartner) return;
+        socket.emit('video_report', { reason: 'harassment' });
+        showToast(isAr() ? '🚩 تم الإبلاغ وحظر هذا المستخدم والانتقال للتالي.' : '🚩 Reported, blocked, and skipping to next.', 4000);
+      });
+    }
+    if (dom.videoKeepInTouchBtn) {
+      dom.videoKeepInTouchBtn.addEventListener('click', () => {
+        const socket = getSocket();
+        if (!socket || dom.videoKeepInTouchBtn.disabled) return;
+        socket.emit('video_mutual_connect', (res) => {
+          if (res && res.ok && res.status === 'waiting_partner') {
+            state.mutualStatus = 'requested';
+            updateMutualBtn(true);
+            appendSysLine(t('youRequestedConnect'), 'success');
+          }
+        });
+      });
+    }
+
+    if (dom.revealVideoBtn) {
+      dom.revealVideoBtn.addEventListener('click', () => setRemoteBlur(false));
+    }
+    if (dom.videoBlurToggleBtn) {
+      dom.videoBlurToggleBtn.addEventListener('click', () => setRemoteBlur(!state.remoteBlurred));
+    }
+
+    if (dom.videoMuteBtn) {
+      dom.videoMuteBtn.addEventListener('click', () => {
+        if (!state.localStream) return;
+        state.isMuted = !state.isMuted;
+        state.localStream.getAudioTracks().forEach((tr) => { tr.enabled = !state.isMuted; });
+        updateMediaControlLabels();
+      });
+    }
+    if (dom.videoCamBtn) {
+      dom.videoCamBtn.addEventListener('click', () => {
+        if (!state.localStream) return;
+        state.isCamOff = !state.isCamOff;
+        state.localStream.getVideoTracks().forEach((tr) => { tr.enabled = !state.isCamOff; });
+        updateMediaControlLabels();
+      });
+    }
+    if (dom.videoFlipBtn) {
+      dom.videoFlipBtn.addEventListener('click', async () => {
+        const nextMode = state.facingMode === 'user' ? 'environment' : 'user';
+        try {
+          const newStream = await ensureLocalStream(nextMode);
+          if (state.pc) {
+            const newVidTrack = newStream.getVideoTracks()[0];
+            const sender = state.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+            if (sender && newVidTrack) sender.replaceTrack(newVidTrack);
+          }
+        } catch {
+          showToast(isAr() ? 'لا توجد كاميرا خلفية متاحة.' : 'Secondary camera not available.');
+        }
+      });
+    }
+
+    if (dom.videoChatForm) {
+      dom.videoChatForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const socket = getSocket();
+        const text = dom.videoChatInput.value.trim();
+        if (!text || !state.connectedToPartner || !socket) return;
+        dom.videoChatInput.value = '';
+        socket.emit('video_chat_msg', text, (res) => {
+          if (res && res.ok) appendChatLine(res.text, 'me', res.sentAt);
+          else if (res) showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr);
+        });
+      });
+    }
+
+    return {
+      wireSocketEvents,
+      updateVideoCount,
+      leaveVideoSession,
+      isInVideo: () => state.inVideo
+    };
+  }
+
+  window.createVideoChatController = createVideoChatController;
+})();

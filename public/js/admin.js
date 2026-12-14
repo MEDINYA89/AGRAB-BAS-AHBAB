@@ -64,6 +64,7 @@
     liveOnlineBreakdown: document.getElementById('liveOnlineBreakdown'),
     apkOnlineBadge: document.getElementById('apkOnlineBadge'),
     liveRooms: document.getElementById('liveRooms'),
+    liveVideoRoomsSub: document.getElementById('liveVideoRoomsSub'),
     livePublicUsers: document.getElementById('livePublicUsers'),
     liveCardTables: document.getElementById('liveCardTables'),
     liveQueueSub: document.getElementById('liveQueueSub'),
@@ -98,6 +99,7 @@
     toggleMediaSharing: document.getElementById('toggleMediaSharing'),
     toggleShaddaArena: document.getElementById('toggleShaddaArena'),
     toggleMutualFriends: document.getElementById('toggleMutualFriends'),
+    toggleVideoChat: document.getElementById('toggleVideoChat'),
     toggleMaintenance: document.getElementById('toggleMaintenance'),
     maintenanceMsgInput: document.getElementById('maintenanceMsgInput'),
     saveMaintMsgBtn: document.getElementById('saveMaintMsgBtn'),
@@ -236,6 +238,9 @@
       dom.apkOnlineBadge.textContent = `متصلون من التطبيق: ${live.apkUsers || 0}`;
     }
     dom.liveRooms.textContent = String(live.activeRooms);
+    if (dom.liveVideoRoomsSub) {
+      dom.liveVideoRoomsSub.textContent = `📹 فيديو مباشر: ${live.activeVideoRooms || 0} • انتظار: ${live.videoWaitingQueue || 0}`;
+    }
     dom.livePublicUsers.textContent = String(live.publicRoomUsers || 0);
     if (dom.liveCardTables) dom.liveCardTables.textContent = String(live.activeCardTables || 0);
     if (dom.liveQueueSub) {
@@ -249,7 +254,8 @@
     dom.statVisits.textContent = String(t.visits);
     dom.statUnique.textContent = String(t.uniqueVisitors);
     if (dom.statAllTimeVisits) {
-      dom.statAllTimeVisits.textContent = String(report.totalVisitsAllTime ?? t.visits);
+      const allTimeVal = Number(report.totalVisitsAllTime ?? t.visits) || 0;
+      dom.statAllTimeVisits.textContent = allTimeVal.toLocaleString();
     }
     dom.statMatches.textContent = String(t.matches);
     if (dom.statAccountsDetail && accountsStats) {
@@ -524,6 +530,7 @@
     dom.toggleMediaSharing.checked = s.mediaSharingEnabled !== false;
     if (dom.toggleShaddaArena) dom.toggleShaddaArena.checked = s.shaddaArenaEnabled !== false;
     if (dom.toggleMutualFriends) dom.toggleMutualFriends.checked = s.mutualFriendsEnabled !== false;
+    if (dom.toggleVideoChat) dom.toggleVideoChat.checked = s.videoChatEnabled !== false;
     dom.toggleMaintenance.checked = Boolean(s.maintenanceMode);
     if (document.activeElement !== dom.maintenanceMsgInput) {
       dom.maintenanceMsgInput.value = s.maintenanceMessage || '';
@@ -760,6 +767,11 @@
   if (dom.toggleMutualFriends) {
     dom.toggleMutualFriends.addEventListener('change', () => {
       saveSettingsPatch({ mutualFriendsEnabled: dom.toggleMutualFriends.checked }, dom.toggleMutualFriends.checked ? 'تم تفعيل التوافق والأصدقاء 🤝' : 'تم إيقاف ميزة التوافق مؤقتاً');
+    });
+  }
+  if (dom.toggleVideoChat) {
+    dom.toggleVideoChat.addEventListener('change', () => {
+      saveSettingsPatch({ videoChatEnabled: dom.toggleVideoChat.checked }, dom.toggleVideoChat.checked ? 'تم تفعيل دردشة الفيديو العشوائية 📹' : 'تم إيقاف دردشة الفيديو مؤقتاً');
     });
   }
   dom.toggleMaintenance.addEventListener('change', () => {

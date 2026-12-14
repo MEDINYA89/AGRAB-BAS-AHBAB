@@ -57,15 +57,16 @@ class AnalyticsStore {
       mediaSharingEnabled: true,
       shaddaArenaEnabled: true,
       mutualFriendsEnabled: true,
+      videoChatEnabled: true,
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
-      baseVisitsOffset: 180000,
-      appLatestVersion: '5.6',
-      appLatestVersionCode: 11,
+      baseVisitsOffset: Math.max(0, Number(process.env.BASE_VISITS_OFFSET) || 180030),
+      appLatestVersion: '6.0',
+      appLatestVersionCode: 12,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v5.6: 4-Player Shadda (Latsh 2v2 & Pinakol 4P), Shareable Invite Links (?shadda=CODE), and Total Visitors Counter!',
+      appUpdateMessage: 'Aghrab Global v6.0: Live Omegle-Style Random Video Chat (WebRTC P2P) with Blur-to-Reveal safety + Camera support!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
@@ -236,6 +237,9 @@ class AnalyticsStore {
     }
     if (typeof patch.mutualFriendsEnabled === 'boolean') {
       this.settings.mutualFriendsEnabled = patch.mutualFriendsEnabled;
+    }
+    if (typeof patch.videoChatEnabled === 'boolean') {
+      this.settings.videoChatEnabled = patch.videoChatEnabled;
     }
     if (typeof patch.maintenanceMode === 'boolean') {
       this.settings.maintenanceMode = patch.maintenanceMode;

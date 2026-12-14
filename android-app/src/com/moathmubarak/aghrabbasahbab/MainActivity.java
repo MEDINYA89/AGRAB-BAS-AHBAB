@@ -41,6 +41,8 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * تطبيق أندرويد الرسمي المحصّن لمنصة «أغراب بس أحباب» v4.4
@@ -71,8 +73,8 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private long lastBackPressMs = 0L;
     private long lastStatusCheckMs = 0L;
-    private int currentVersionCode = 6;
-    private String currentVersionName = "4.4";
+    private int currentVersionCode = 12;
+    private String currentVersionName = "6.0";
     private String pendingUpdateUrl = "https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk";
     private boolean updateDismissedThisSession = false;
 
@@ -221,7 +223,7 @@ public class MainActivity extends Activity {
                 }
             }
 
-            // دعم إذن الميكروفون لتسجيل الرسائل الصوتية داخل الدردشة
+            // دعم أذونات الكاميرا والميكروفون لدردشة الفيديو WebRTC والتسجيل الصوتي
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 runOnUiThread(() -> {
@@ -230,12 +232,24 @@ public class MainActivity extends Activity {
                         request.deny();
                         return;
                     }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    String[] resources = request.getResources();
+                    List<String> needed = new ArrayList<>();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && resources != null) {
+                        for (String res : resources) {
+                            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res) &&
+                                    checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                                needed.add(Manifest.permission.CAMERA);
+                            } else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res) &&
+                                    checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                needed.add(Manifest.permission.RECORD_AUDIO);
+                            }
+                        }
+                    }
+                    if (!needed.isEmpty()) {
                         pendingWebPermission = request;
-                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO_PERMISSION);
+                        requestPermissions(needed.toArray(new String[0]), REQ_AUDIO_PERMISSION);
                     } else {
-                        request.grant(request.getResources());
+                        request.grant(resources);
                     }
                 });
             }
@@ -660,11 +674,18 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQ_AUDIO_PERMISSION && pendingWebPermission != null) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            boolean allGranted = grantResults.length > 0;
+            for (int r : grantResults) {
+                if (r != PackageManager.PERMISSION_GRANTED) {
+                    allGranted = false;
+                    break;
+                }
+            }
+            if (allGranted) {
                 pendingWebPermission.grant(pendingWebPermission.getResources());
             } else {
                 pendingWebPermission.deny();
-                Toast.makeText(this, "لم يتم منح إذن الميكروفون للتسجيل الصوتي", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "يرجى منح إذن الكاميرا والميكروفون لاستخدام الفيديو والصوت", Toast.LENGTH_SHORT).show();
             }
             pendingWebPermission = null;
         }

@@ -287,6 +287,7 @@
         onEnterArena: () => {
           clearTimeout(state.autoNextTimer);
           clearTimeout(state.waitingHintTimer);
+          if (videoChatCtrl && videoChatCtrl.isInVideo()) videoChatCtrl.leaveVideoSession(false);
           dom.landingView.classList.add('hidden');
           dom.chatView.classList.add('hidden');
           dom.publicRoomView.classList.add('hidden');
@@ -298,6 +299,49 @@
         }
       })
     : null;
+
+  const videoChatCtrl = window.createVideoChatController
+    ? window.createVideoChatController({
+        getSocket: () => socket,
+        getMatchScope: () => {
+          const scopeVal = dom.matchScopeSelect ? dom.matchScopeSelect.value : 'all';
+          return {
+            matchScope: scopeVal === 'all' ? 'all' : 'same_country',
+            lockCountry: scopeVal === 'same_country_locked'
+          };
+        },
+        showToast,
+        formatLocalTime,
+        onEnterVideo: () => {
+          clearTimeout(state.autoNextTimer);
+          clearTimeout(state.waitingHintTimer);
+          if (cardArenaCtrl && cardArenaCtrl.isInArena()) cardArenaCtrl.leaveArenaToHome(false);
+          dom.landingView.classList.add('hidden');
+          dom.chatView.classList.add('hidden');
+          dom.publicRoomView.classList.add('hidden');
+          state.inChatView = false;
+          state.inPublicRoom = false;
+        },
+        onExitVideo: () => {
+          dom.landingView.classList.remove('hidden');
+        }
+      })
+    : null;
+
+  function applyTotalVisitsMonotonic(serverVal) {
+    if (typeof serverVal !== 'number' || !Number.isFinite(serverVal)) return;
+    let best = serverVal;
+    try {
+      const prev = Number(localStorage.getItem('aghrab_max_visits') || '0');
+      if (Number.isFinite(prev) && prev > best) best = prev;
+      localStorage.setItem('aghrab_max_visits', String(best));
+    } catch {
+      // ignore storage restrictions
+    }
+    const formatted = best.toLocaleString();
+    if (dom.totalVisitsCount) dom.totalVisitsCount.textContent = formatted;
+    if (dom.heroVisitsCount) dom.heroVisitsCount.textContent = formatted;
+  }
 
   function renderDetectedCountryBadge() {
     const c = state.detectedCountry || { flag: '🌍', nameEn: 'Worldwide (Global)', nameAr: 'جميع دول العالم' };
@@ -341,6 +385,9 @@
     }
     if (cardArenaCtrl && cardArenaCtrl.isInArena()) {
       cardArenaCtrl.leaveArenaToHome(false);
+    }
+    if (videoChatCtrl && videoChatCtrl.isInVideo()) {
+      videoChatCtrl.leaveVideoSession(false);
     }
     clearMessagesFromDOM();
     if (dom.publicMessagesContainer) dom.publicMessagesContainer.replaceChildren();
@@ -565,6 +612,7 @@
 
     if (friendsCtrl) friendsCtrl.wireSocketEvents(socket);
     if (cardArenaCtrl) cardArenaCtrl.wireSocketEvents(socket);
+    if (videoChatCtrl) videoChatCtrl.wireSocketEvents(socket);
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {
@@ -595,18 +643,19 @@
       showToast(msg || 'تعذر الاتصال بالخادم حالياً.');
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, totalVisits }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, videoRoomsCount, totalVisits }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
       }
       if (typeof totalVisits === 'number') {
-        const formatted = totalVisits.toLocaleString();
-        if (dom.totalVisitsCount) dom.totalVisitsCount.textContent = formatted;
-        if (dom.heroVisitsCount) dom.heroVisitsCount.textContent = formatted;
+        applyTotalVisitsMonotonic(totalVisits);
       }
       if (cardArenaCtrl && cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cardArenaCounts);
+      }
+      if (videoChatCtrl && typeof videoRoomsCount === 'number') {
+        videoChatCtrl.updateVideoCount(videoRoomsCount);
       }
       if (typeof waiting === 'number') state.liveStats.waiting = waiting;
       if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
@@ -853,12 +902,13 @@
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
       }
       if (typeof cfg.totalVisits === 'number') {
-        const formatted = cfg.totalVisits.toLocaleString();
-        if (dom.totalVisitsCount) dom.totalVisitsCount.textContent = formatted;
-        if (dom.heroVisitsCount) dom.heroVisitsCount.textContent = formatted;
+        applyTotalVisitsMonotonic(cfg.totalVisits);
       }
       if (cardArenaCtrl && cfg.cardArenaCounts) {
         cardArenaCtrl.updateArenaCounts(cfg.cardArenaCounts);
+      }
+      if (videoChatCtrl && typeof cfg.videoRoomsCount === 'number') {
+        videoChatCtrl.updateVideoCount(cfg.videoRoomsCount);
       }
 
       applyMaintenanceState(Boolean(cfg.maintenanceMode), cfg.maintenanceMessage);

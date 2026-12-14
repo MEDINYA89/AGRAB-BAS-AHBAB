@@ -76,6 +76,11 @@ function createAppServer() {
   const diwaniyaHistories = new Map();
   let lastBroadcastInfo = null;
 
+  // تتبع غرف وطابور دردشة الفيديو العشوائية (WebRTC P2P Signaling فقط — صفر استهلاك فيديو على الخادم)
+  const videoQueue = []; // Array<{ socketId, ipHash, country, matchScope, lockCountry, joinedAt }>
+  const videoRooms = new Map(); // roomId -> { roomId, socketA, socketB, ipHashA, ipHashB, countryA, countryB, createdAt }
+  const socketToVideoRoom = new Map(); // socketId -> roomId
+
   const REPORT_REASON_LABELS = {
     profanity: 'ألفاظ غير لائقة / إساءة',
     harassment: 'تحرش أو محتوى إباحي',
@@ -157,7 +162,7 @@ function createAppServer() {
   app.use(prototypePollutionGuard);
 
   app.use((req, res, next) => {
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(), payment=()');
     next();
   });
 
@@ -199,8 +204,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '5.6',
-      latestVersionCode: Number(s.appLatestVersionCode) || 11,
+      latestVersion: s.appLatestVersion || '6.0',
+      latestVersionCode: Number(s.appLatestVersionCode) || 12,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'New update available for Aghrab Global.',
@@ -223,6 +228,7 @@ function createAppServer() {
 
   // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع + كشف الدولة حصراً من الـ IP
   app.get('/api/config', configHttpLimiter, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const rawIp = extractClientIp(req);
     const detectedCountry = await resolveCountryFromIp(rawIp, req.headers);
     const ipHash = hashClientIp(rawIp);
@@ -243,9 +249,11 @@ function createAppServer() {
       piiShieldDefaultEnabled: analytics.settings.piiShieldDefaultEnabled,
       publicRoomEnabled: analytics.settings.publicRoomEnabled !== false,
       mediaSharingEnabled: analytics.settings.mediaSharingEnabled !== false,
+      videoChatEnabled: analytics.settings.videoChatEnabled !== false,
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
+      videoRoomsCount: videoRooms.size,
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   });
@@ -547,6 +555,7 @@ function createAppServer() {
   });
 
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const allowedPeriods = ['today', '7d', '30d', 'all'];
     const period = allowedPeriods.includes(req.query.period) ? req.query.period : 'today';
     const report = analytics.getReportForPeriod(period);
@@ -567,6 +576,8 @@ function createAppServer() {
         apkUsers: breakdown.apkUsers,
         webUsers: breakdown.webUsers,
         activeRooms: roomActivity.size,
+        activeVideoRooms: videoRooms.size,
+        videoWaitingQueue: videoQueue.length,
         activeRoomsList: Array.from(roomActivity.entries()).map(([roomId, meta]) => {
           const nowTs = Date.now();
           return {
@@ -604,7 +615,7 @@ function createAppServer() {
       report,
       settings: analytics.settings,
       bans: rateLimiter.listActiveBans(),
-      countriesMeta: config.ARAB_COUNTRIES
+      countriesMeta: config.WORLD_COUNTRIES
     });
   });
 
@@ -625,7 +636,8 @@ function createAppServer() {
       publicRoomEnabled: updated.publicRoomEnabled !== false,
       mediaSharingEnabled: updated.mediaSharingEnabled !== false,
       shaddaArenaEnabled: updated.shaddaArenaEnabled !== false,
-      mutualFriendsEnabled: updated.mutualFriendsEnabled !== false
+      mutualFriendsEnabled: updated.mutualFriendsEnabled !== false,
+      videoChatEnabled: updated.videoChatEnabled !== false
     });
     broadcastStats();
     res.json({ ok: true, settings: updated });
@@ -821,6 +833,7 @@ function createAppServer() {
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
+      videoRoomsCount: videoRooms.size,
       totalVisits: analytics.getTotalVisitsSinceLaunch()
     });
   }
@@ -2094,11 +2107,245 @@ function createAppServer() {
       return done({ ok: true, text: '🚫 تم تسجيل البلاغ ضد هذا المشارك بنجاح.' });
     });
 
+    // =========================================================================
+    // دردشة الفيديو العشوائية (WebRTC P2P Signaling فقط — استهلاك شبه صفر على الخادم)
+    // =========================================================================
+    function removeFromVideoQueue(sockId) {
+      const idx = videoQueue.findIndex((q) => q.socketId === sockId);
+      if (idx !== -1) videoQueue.splice(idx, 1);
+    }
+
+    function leaveVideoRoomCleanly(sock, notifyPartner = true, reasonText = null) {
+      removeFromVideoQueue(sock.id);
+      const vRoomId = socketToVideoRoom.get(sock.id);
+      if (!vRoomId) return;
+      const room = videoRooms.get(vRoomId);
+      socketToVideoRoom.delete(sock.id);
+      if (!room) return;
+      const partnerId = room.socketA === sock.id ? room.socketB : room.socketA;
+      socketToVideoRoom.delete(partnerId);
+      videoRooms.delete(vRoomId);
+      accounts.clearRoomConsent(vRoomId);
+      if (notifyPartner) {
+        const pSock = io.sockets.sockets.get(partnerId);
+        if (pSock) {
+          pSock.emit('video_partner_left', { reason: reasonText || '' });
+        }
+      }
+      broadcastStats();
+    }
+
+    function matchOrQueueVideo(sock, prefs) {
+      removeFromVideoQueue(sock.id);
+      const myCountry = sock.data.detectedCountry || config.WORLD_COUNTRIES[0];
+      const matchIdx = videoQueue.findIndex((other) => {
+        if (other.socketId === sock.id) return false;
+        if (matchmaker.isBlockedPair(sock.data.ipHash, other.ipHash, sock.id, other.socketId)) return false;
+        if (prefs.lockCountry && myCountry.code !== 'ALL' && other.country.code !== myCountry.code) return false;
+        if (other.lockCountry && other.country.code !== 'ALL' && myCountry.code !== other.country.code) return false;
+        return true;
+      });
+
+      if (matchIdx !== -1) {
+        const [partner] = videoQueue.splice(matchIdx, 1);
+        const pSock = io.sockets.sockets.get(partner.socketId);
+        if (!pSock || !pSock.connected) {
+          return matchOrQueueVideo(sock, prefs);
+        }
+        const vRoomId = `vid_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        const room = {
+          roomId: vRoomId,
+          socketA: partner.socketId,
+          socketB: sock.id,
+          ipHashA: partner.ipHash,
+          ipHashB: sock.data.ipHash,
+          countryA: partner.country,
+          countryB: myCountry,
+          createdAt: Date.now()
+        };
+        videoRooms.set(vRoomId, room);
+        socketToVideoRoom.set(partner.socketId, vRoomId);
+        socketToVideoRoom.set(sock.id, vRoomId);
+        analytics.recordMatch();
+
+        pSock.emit('video_matched', {
+          roomId: vRoomId,
+          isInitiator: true,
+          partnerCountry: myCountry
+        });
+        sock.emit('video_matched', {
+          roomId: vRoomId,
+          isInitiator: false,
+          partnerCountry: partner.country
+        });
+        broadcastStats();
+        return { matched: true };
+      }
+
+      videoQueue.push({
+        socketId: sock.id,
+        ipHash: sock.data.ipHash,
+        country: myCountry,
+        matchScope: prefs.matchScope,
+        lockCountry: prefs.lockCountry,
+        joinedAt: Date.now()
+      });
+      sock.emit('video_waiting', { waitingCount: videoQueue.length });
+      broadcastStats();
+      return { matched: false };
+    }
+
+    socket.on('video_start_search', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode) {
+        return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
+      }
+      if (analytics.settings.videoChatEnabled === false) {
+        return done({ ok: false, errorEn: 'Video chat is temporarily paused by admin.', errorAr: 'دردشة الفيديو متوقفة مؤقتاً من قِبل الإدارة.' });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, errorEn: 'Session temporarily restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+      }
+
+      disconnectFromCurrentRoom(socket, true);
+      leavePublicRoom(socket);
+      leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true);
+
+      const prefs = {
+        matchScope: payload.matchScope === 'same_country' ? 'same_country' : 'all',
+        lockCountry: Boolean(payload.lockCountry)
+      };
+      socket.data.lastVideoPrefs = prefs;
+      matchOrQueueVideo(socket, prefs);
+      return done({ ok: true });
+    });
+
+    socket.on('video_signal', (payload = {}) => {
+      const vRoomId = socketToVideoRoom.get(socket.id);
+      if (!vRoomId) return;
+      const room = videoRooms.get(vRoomId);
+      if (!room) return;
+      const partnerId = room.socketA === socket.id ? room.socketB : room.socketA;
+      const pSock = io.sockets.sockets.get(partnerId);
+      if (!pSock) return;
+      // تمرير إشارات WebRTC فقط بدون أي تخزين
+      if (payload.type === 'offer' || payload.type === 'answer') {
+        pSock.emit('video_signal', { type: payload.type, sdp: payload.sdp });
+      } else if (payload.type === 'ice' && payload.candidate) {
+        pSock.emit('video_signal', { type: 'ice', candidate: payload.candidate });
+      }
+    });
+
+    socket.on('video_chat_msg', (rawText, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const vRoomId = socketToVideoRoom.get(socket.id);
+      const room = vRoomId ? videoRooms.get(vRoomId) : null;
+      if (!room) return done({ ok: false });
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) return done({ ok: false, errorEn: 'Slow down!', errorAr: rate.reason });
+
+      const check = inspectAndSanitizeMessage(rawText, {
+        strictPrivacy: analytics.settings.piiShieldDefaultEnabled,
+        profanityFilter: analytics.settings.profanityFilterEnabled,
+        blockLinks: analytics.settings.linkBlockerEnabled,
+        customBannedWords: analytics.settings.customBannedWords
+      });
+      if (!check.allowed) {
+        if (check.violationType === 'profanity_blocked' || check.violationType === 'link_blocked') {
+          analytics.recordIncident(check.violationType, {
+            ipHash: socket.data.ipHash,
+            country: (socket.data.detectedCountry && socket.data.detectedCountry.code) || 'ALL',
+            note: check.matchedWord ? `فيديو — حجب كلمة مسيئة: «${check.matchedWord}»` : 'فيديو — حجب مخالفة'
+          });
+        }
+        return done({ ok: false, errorEn: 'Message blocked by safety filter.', errorAr: check.blockedReason });
+      }
+
+      const partnerId = room.socketA === socket.id ? room.socketB : room.socketA;
+      const pSock = io.sockets.sockets.get(partnerId);
+      const sentAt = Date.now();
+      analytics.recordMessage();
+      if (pSock) {
+        pSock.emit('video_chat_receive', { text: check.cleanedText, sentAt });
+      }
+      return done({ ok: true, text: check.cleanedText, sentAt });
+    });
+
+    socket.on('video_skip', () => {
+      leaveVideoRoomCleanly(socket, true);
+      const prefs = socket.data.lastVideoPrefs || { matchScope: 'all', lockCountry: false };
+      matchOrQueueVideo(socket, prefs);
+    });
+
+    socket.on('video_leave', () => {
+      leaveVideoRoomCleanly(socket, true);
+    });
+
+    socket.on('video_report', (payload = {}) => {
+      const vRoomId = socketToVideoRoom.get(socket.id);
+      const room = vRoomId ? videoRooms.get(vRoomId) : null;
+      if (!room) return;
+      const partnerId = room.socketA === socket.id ? room.socketB : room.socketA;
+      const partnerIpHash = room.socketA === socket.id ? room.ipHashB : room.ipHashA;
+      const reasonLabel = resolveReportReasonLabel(payload && payload.reason);
+
+      matchmaker.blockPair(socket.data.ipHash, partnerIpHash, socket.id, partnerId);
+      const outcome = rateLimiter.recordReport(socket.data.ipHash, partnerIpHash);
+      analytics.recordIncident('report', {
+        ipHash: partnerIpHash,
+        country: (socket.data.detectedCountry && socket.data.detectedCountry.code) || 'ALL',
+        note: outcome.bannedNow
+          ? `فيديو — بلاغ (${reasonLabel}) — حظر مؤقت تلقائي`
+          : `فيديو — بلاغ (${reasonLabel})`
+      });
+
+      const pSock = io.sockets.sockets.get(partnerId);
+      leaveVideoRoomCleanly(socket, true);
+      if (outcome.bannedNow && pSock) {
+        pSock.emit('system_notice', { level: 'error', text: '🚫 تم تقييد جلستك مؤقتاً بسبب بلاغات متكررة.' });
+        pSock.disconnect(true);
+      }
+      const prefs = socket.data.lastVideoPrefs || { matchScope: 'all', lockCountry: false };
+      matchOrQueueVideo(socket, prefs);
+    });
+
+    socket.on('video_mutual_connect', (ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.mutualFriendsEnabled === false) {
+        return done({ ok: false, errorEn: 'Mutual friends paused.', errorAr: 'التوافق متوقف مؤقتاً.' });
+      }
+      const vRoomId = socketToVideoRoom.get(socket.id);
+      const room = vRoomId ? videoRooms.get(vRoomId) : null;
+      if (!room) return done({ ok: false });
+      const partnerId = room.socketA === socket.id ? room.socketB : room.socketA;
+      const pSock = io.sockets.sockets.get(partnerId);
+      if (!pSock) return done({ ok: false });
+
+      const outcome = accounts.requestMutualConsent(vRoomId, socket.id, pSock.id);
+      if (outcome.status === 'waiting_partner') {
+        pSock.emit('video_mutual_partner_requested');
+        return done({ ok: true, status: 'waiting_partner' });
+      }
+      const { connectionToken } = outcome;
+      socket.emit('mutual_connect_agreed', { connectionToken, alreadySignedIn: Boolean(socket.data.userId) });
+      pSock.emit('mutual_connect_agreed', { connectionToken, alreadySignedIn: Boolean(pSock.data.userId) });
+      if (socket.data.userId) {
+        finalizeAndNotifyLink(accounts.attachAccountToConnection(connectionToken, socket.id, socket.data.userId));
+      }
+      if (pSock.data.userId) {
+        finalizeAndNotifyLink(accounts.attachAccountToConnection(connectionToken, pSock.id, pSock.data.userId));
+      }
+      return done({ ok: true, status: 'agreed', connectionToken });
+    });
+
     socket.on('disconnect', () => {
       const prevUid = socket.data.userId;
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true);
       rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
       broadcastStats(socket.id);
       if (prevUid) notifyFriendsOfPresenceChange(prevUid, socket.id);

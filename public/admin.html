@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="author" content="معاذ مبارك" />
-  <title>مركز قيادة أغراب العالمي | لوحة التحكم v5.7</title>
+  <title>مركز قيادة أغراب العالمي | لوحة التحكم v6.0</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -112,8 +112,9 @@
             <span class="kpi-ico">🟢</span>
           </div>
           <div class="kpi-card glass accent-cyan">
-            <span class="kpi-label">غرف ثنائية نشطة</span>
+            <span class="kpi-label">غرف ثنائية وفيديو نشطة</span>
             <strong class="kpi-value" id="liveRooms">0</strong>
+            <span class="kpi-sub" id="liveVideoRoomsSub">📹 فيديو مباشر: 0 • انتظار: 0</span>
             <span class="kpi-ico">💬</span>
           </div>
           <div class="kpi-card glass accent-indigo">
@@ -312,6 +313,14 @@
                   <span>السماح للطرفين بالتوافق وإنشاء حساب وإعادة التراسل واللعب</span>
                 </div>
                 <label class="switch"><input type="checkbox" id="toggleMutualFriends" /><span class="slider"></span></label>
+              </div>
+
+              <div class="toggle-row">
+                <div>
+                  <strong>📹 تفعيل دردشة الفيديو العشوائية (WebRTC P2P)</strong>
+                  <span>السماح بمكالمات الفيديو العشوائية المباشرة مع التمويه التلقائي للأمان</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="toggleVideoChat" /><span class="slider"></span></label>
               </div>
 
               <div class="toggle-row danger-row">
@@ -522,6 +531,6 @@
   </div>
 
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
-  <script src="/js/admin.js?v=5.7"></script>
+  <script src="/js/admin.js?v=6.0"></script>
 </body>
 </html>
