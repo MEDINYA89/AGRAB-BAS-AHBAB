@@ -1142,30 +1142,36 @@ select {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  background: rgba(2, 6, 23, 0.72);
+  z-index: 90;
+  background: rgba(2, 6, 23, 0.78);
   backdrop-filter: blur(6px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
 }
 
 .modal-card {
-  width: 100%;
-  max-width: 520px;
-  max-height: 90dvh;
+  width: min(560px, 100%);
+  margin: auto;
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   border-radius: var(--radius-xl);
-  padding: 20px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+
+.modal-card > * {
+  flex-shrink: 0;
 }
 
 .modal-sm {
-  max-width: 410px;
+  max-width: 420px;
 }
 
 .modal-header {
@@ -1344,9 +1350,11 @@ select {
 
 /* نافذة اختيار ديوانية الدولة */
 .modal-diwaniya {
-  max-width: 580px;
-  max-height: 88dvh;
+  width: min(620px, 100%);
+  max-width: 620px;
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -2679,8 +2687,8 @@ html[dir="ltr"] .report-reason-btn {
 }
 
 .card-lobby-grid {
-  display: grid;
-  grid-template-columns: 1fr;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 .card-game-tile {
@@ -2688,8 +2696,8 @@ html[dir="ltr"] .report-reason-btn {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  padding: 11px 14px;
-  border-radius: 15px;
+  padding: 10px 14px;
+  border-radius: 14px;
   border: 1px solid rgba(52, 211, 153, 0.32);
   background: linear-gradient(135deg, rgba(6, 78, 59, 0.52), rgba(15, 23, 42, 0.88));
   color: #f8fafc;
