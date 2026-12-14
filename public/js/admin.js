@@ -71,6 +71,7 @@
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
     statMatches: document.getElementById('statMatches'),
+    statAccountsDetail: document.getElementById('statAccountsDetail'),
     statMessages: document.getElementById('statMessages'),
     statGames: document.getElementById('statGames'),
     statBlocked: document.getElementById('statBlocked'),
@@ -203,7 +204,7 @@
     }
     if (!res.ok || !res.data.ok) return;
 
-    const { live, report, settings, bans, countriesMeta, usingDefaultPassword, securityPosture, lastBroadcast } = res.data;
+    const { live, report, settings, bans, countriesMeta, usingDefaultPassword, securityPosture, lastBroadcast, accountsStats } = res.data;
 
     if (Array.isArray(countriesMeta)) {
       state.countriesMap = new Map(countriesMeta.map((c) => [c.code, c]));
@@ -234,6 +235,9 @@
     dom.statVisits.textContent = String(t.visits);
     dom.statUnique.textContent = String(t.uniqueVisitors);
     dom.statMatches.textContent = String(t.matches);
+    if (dom.statAccountsDetail && accountsStats) {
+      dom.statAccountsDetail.textContent = `حسابات مسجلة: ${accountsStats.totalAccounts || 0} • صداقات بالتوافق: ${accountsStats.totalFriendships || 0}`;
+    }
     dom.statMessages.textContent = String(t.messages);
     dom.statGames.textContent = String(t.games);
     const totalShield = t.blockedProfanity + t.blockedLinks + t.redactedPii;

@@ -51,11 +51,15 @@ class GameEngine {
     const state = this.getState(roomId);
     const { item, idx } = pickRandom(ICEBREAKERS, state.lastIceIdx);
     state.lastIceIdx = idx;
+    const arText = typeof item === 'string' ? item : item.ar;
+    const enText = typeof item === 'string' ? item : item.en;
     return {
       gameId: randomId(),
       type: 'icebreaker',
       title: '💡 سؤال لكسر الجليد',
-      question: item
+      titleEn: '💡 Icebreaker Question',
+      question: arText,
+      questionEn: enText
     };
   }
 
@@ -76,9 +80,13 @@ class GameEngine {
       gameId,
       type: 'wyr',
       title: '🎲 لعبة لو خيروك',
+      titleEn: '🎲 Would You Rather',
       prompt: item.prompt,
+      promptEn: item.promptEn || 'Would you rather:',
       optionA: item.optionA,
-      optionB: item.optionB
+      optionB: item.optionB,
+      optionAEn: item.optionAEn || item.optionA,
+      optionBEn: item.optionBEn || item.optionB
     };
   }
 

@@ -17,6 +17,7 @@ const {
   extractClientIp,
   hashClientIp,
   detectCountryFromHeaders,
+  resolveCountryFromIp,
   generateEphemeralSessionId,
   verifyTurnstileToken
 } = require('./security/identity');
@@ -46,6 +47,7 @@ const { inspectAndSanitizeMessage } = require('./security/contentFilter');
 const { Matchmaker } = require('./matchmaking/matcher');
 const { GameEngine } = require('./games/gameEngine');
 const { AnalyticsStore } = require('./analytics/store');
+const { AccountsStore, USER_COOKIE_NAME, verifyUserToken, parseCookies } = require('./accounts/store');
 
 function createAppServer() {
   const app = express();
@@ -59,6 +61,7 @@ function createAppServer() {
   const matchmaker = new Matchmaker();
   const gameEngine = new GameEngine();
   const analytics = new AnalyticsStore();
+  const accounts = new AccountsStore();
   // تتبع آخر نشاط لكل غرفة نشطة لإنهاء الغرف الخاملة تلقائياً (AFK Auto-Cleanup)
   const roomActivity = new Map(); // roomId -> { lastActivityAt, warned, socketA, socketB }
   // الديوانيات الجماعية حسب الدولة (مؤقتة بالكامل في الذاكرة RAM فقط — آخر 30 رسالة لكل ديوانية)
@@ -107,6 +110,11 @@ function createAppServer() {
   // محددات معدل طلبات HTTP لحماية المشروع بالكامل من الإغراق والسبام
   const globalHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 140 });
   const configHttpLimiter = createHttpRateLimiter({ windowMs: 60 * 1000, maxRequests: 35 });
+  const authHttpLimiter = createHttpRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 30,
+    message: 'Too many authentication attempts. Please try again later.'
+  });
   const adminLoginLimiter = createHttpRateLimiter({
     windowMs: 10 * 60 * 1000,
     maxRequests: 12,
@@ -189,11 +197,11 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '4.6',
-      latestVersionCode: Number(s.appLatestVersionCode) || 8,
+      latestVersion: s.appLatestVersion || '5.0',
+      latestVersionCode: Number(s.appLatestVersionCode) || 9,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
-      message: s.appUpdateMessage || 'تحديث جديد متاح للتطبيق.',
+      message: s.appUpdateMessage || 'New update available for Aghrab Global.',
       downloadUrl: s.appDownloadUrl || 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
   }
@@ -211,17 +219,18 @@ function createAppServer() {
     });
   });
 
-  // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع
-  app.get('/api/config', configHttpLimiter, (req, res) => {
-    const detectedCountry = detectCountryFromHeaders(req.headers);
-    const ipHash = hashClientIp(extractClientIp(req));
+  // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع + كشف الدولة حصراً من الـ IP
+  app.get('/api/config', configHttpLimiter, async (req, res) => {
+    const rawIp = extractClientIp(req);
+    const detectedCountry = await resolveCountryFromIp(rawIp, req.headers);
+    const ipHash = hashClientIp(rawIp);
     const clientToken = issueClientToken(ipHash, req.headers['user-agent']);
 
     analytics.recordVisit(ipHash, detectedCountry.code);
 
     res.json({
       detectedCountry,
-      countries: config.ARAB_COUNTRIES,
+      countries: config.WORLD_COUNTRIES,
       modes: config.CHAT_MODES,
       turnstileSiteKey: config.TURNSTILE_SITE_KEY || null,
       maxMessageLength: config.RATE_LIMITS.maxMessageLength,
@@ -385,6 +394,154 @@ function createAppServer() {
     return count;
   }
 
+  function getOnlineUserIds(excludeSocketId = null) {
+    const set = new Set();
+    for (const s of io.sockets.sockets.values()) {
+      if (s.connected && s.id !== excludeSocketId && s.data && s.data.userId) {
+        set.add(s.data.userId);
+      }
+    }
+    return set;
+  }
+
+  function getSocketsForUser(userId) {
+    const list = [];
+    for (const s of io.sockets.sockets.values()) {
+      if (s.connected && s.data && s.data.userId === userId) {
+        list.push(s);
+      }
+    }
+    return list;
+  }
+
+  function pushFriendsRefresh(userId, excludeSocketId = null) {
+    const onlineIds = getOnlineUserIds(excludeSocketId);
+    for (const s of getSocketsForUser(userId)) {
+      if (s.id === excludeSocketId) continue;
+      s.emit('friends_updated', {
+        friends: accounts.getFriendsList(userId, onlineIds),
+        unreadTotal: accounts.getTotalUnread(userId)
+      });
+    }
+  }
+
+  function notifyFriendsOfPresenceChange(userId, excludeSocketId = null) {
+    const user = accounts.usersById.get(userId);
+    if (!user || !Array.isArray(user.friends)) return;
+    for (const fid of user.friends) {
+      pushFriendsRefresh(fid, excludeSocketId);
+    }
+  }
+
+  // =========================================================================
+  // مسارات الحسابات الاختيارية والأصدقاء بالتوافق المتبادل والمراسلة الخاصة
+  // =========================================================================
+  app.get('/api/auth/me', (req, res) => {
+    const user = accounts.getUserFromRequest(req);
+    if (!user) {
+      return res.json({ ok: true, user: null, friends: [], unreadTotal: 0 });
+    }
+    const onlineIds = getOnlineUserIds();
+    return res.json({
+      ok: true,
+      user: accounts.toPublicUser(user),
+      friends: accounts.getFriendsList(user.id, onlineIds),
+      unreadTotal: accounts.getTotalUnread(user.id)
+    });
+  });
+
+  app.post('/api/auth/register', authHttpLimiter, async (req, res) => {
+    const body = req.body || {};
+    const ipCountry = await resolveCountryFromIp(extractClientIp(req), req.headers);
+    const result = accounts.register({
+      username: body.username,
+      displayName: body.displayName,
+      password: body.password,
+      countryCode: ipCountry.code
+    });
+    if (!result.ok) {
+      return res.status(400).json(result);
+    }
+    accounts.setSessionCookie(res, result.token);
+    return res.status(201).json({
+      ok: true,
+      user: result.user,
+      socketAuthToken: result.token,
+      friends: [],
+      unreadTotal: 0
+    });
+  });
+
+  app.post('/api/auth/login', authHttpLimiter, (req, res) => {
+    const body = req.body || {};
+    const result = accounts.login({
+      username: body.username,
+      password: body.password
+    });
+    if (!result.ok) {
+      return res.status(401).json(result);
+    }
+    accounts.setSessionCookie(res, result.token);
+    const onlineIds = getOnlineUserIds();
+    return res.json({
+      ok: true,
+      user: result.user,
+      socketAuthToken: result.token,
+      friends: accounts.getFriendsList(result.user.id, onlineIds),
+      unreadTotal: accounts.getTotalUnread(result.user.id)
+    });
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    accounts.clearSessionCookie(res);
+    return res.json({ ok: true });
+  });
+
+  app.get('/api/friends', (req, res) => {
+    const user = accounts.getUserFromRequest(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, errorEn: 'Sign in required.', errorAr: 'يرجى تسجيل الدخول.' });
+    }
+    const onlineIds = getOnlineUserIds();
+    return res.json({
+      ok: true,
+      friends: accounts.getFriendsList(user.id, onlineIds),
+      unreadTotal: accounts.getTotalUnread(user.id)
+    });
+  });
+
+  app.get('/api/friends/:friendId/messages', (req, res) => {
+    const user = accounts.getUserFromRequest(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, errorEn: 'Sign in required.', errorAr: 'يرجى تسجيل الدخول.' });
+    }
+    const friendId = String(req.params.friendId || '').trim();
+    const messages = accounts.getThreadMessages(user.id, friendId);
+    if (!messages) {
+      return res.status(403).json({ ok: false, errorEn: 'Not mutual friends.', errorAr: 'لستما صديقين متوافقين.' });
+    }
+    return res.json({ ok: true, messages, unreadTotal: accounts.getTotalUnread(user.id) });
+  });
+
+  app.post('/api/friends/remove', (req, res) => {
+    const user = accounts.getUserFromRequest(req);
+    if (!user) {
+      return res.status(401).json({ ok: false, errorEn: 'Sign in required.', errorAr: 'يرجى تسجيل الدخول.' });
+    }
+    const friendId = String((req.body && req.body.friendId) || '').trim();
+    if (!friendId) {
+      return res.status(400).json({ ok: false, errorEn: 'Invalid friend.', errorAr: 'معرّف غير صالح.' });
+    }
+    accounts.removeFriend(user.id, friendId);
+    pushFriendsRefresh(user.id);
+    pushFriendsRefresh(friendId);
+    return res.json({
+      ok: true,
+      friends: accounts.getFriendsList(user.id, getOnlineUserIds()),
+      unreadTotal: accounts.getTotalUnread(user.id)
+    });
+  });
+
   app.get('/api/admin/overview', requireAdmin, (req, res) => {
     const allowedPeriods = ['today', '7d', '30d', 'all'];
     const period = allowedPeriods.includes(req.query.period) ? req.query.period : 'today';
@@ -426,6 +583,7 @@ function createAppServer() {
         memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
         uptimeSec: Math.floor(process.uptime())
       },
+      accountsStats: accounts.getStats(),
       lastBroadcast: lastBroadcastInfo,
       report,
       settings: analytics.settings,
@@ -524,6 +682,7 @@ function createAppServer() {
 
   app.get('/api/admin/backup', requireAdmin, (_req, res) => {
     const backup = analytics.exportBackup();
+    backup.accounts = accounts.exportBackup();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="aghrab-backup.json"');
     return res.send(JSON.stringify(backup, null, 2));
@@ -533,6 +692,9 @@ function createAppServer() {
     const result = analytics.importBackup(req.body);
     if (!result.ok) {
       return res.status(400).json(result);
+    }
+    if (req.body && req.body.accounts) {
+      accounts.importBackup(req.body.accounts);
     }
     io.emit('platform_policy_update', {
       maintenanceMode: analytics.settings.maintenanceMode,
@@ -714,6 +876,7 @@ function createAppServer() {
 
     socket.leave(roomInfo.roomId);
     gameEngine.clearRoom(roomInfo.roomId);
+    accounts.clearRoomConsent(roomInfo.roomId);
     roomActivity.delete(roomInfo.roomId);
 
     const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
@@ -781,7 +944,7 @@ function createAppServer() {
   }
 
   // --- Middleware أمني قبل قبول اتصال Socket.io ---
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const origin = socket.handshake.headers.origin;
     const host = socket.handshake.headers.host;
     if (origin && !isAllowedOriginUrl(origin, host)) {
@@ -804,10 +967,14 @@ function createAppServer() {
     }
 
     const ua = String(socket.handshake.headers['user-agent'] || '');
+    const cookies = parseCookies(socket.handshake.headers.cookie);
+    const authUserId = verifyUserToken(cookies[USER_COOKIE_NAME]);
     socket.data.ipHash = ipHash;
+    socket.data.userId = authUserId && accounts.usersById.has(authUserId) ? authUserId : null;
     socket.data.clientType = ua.includes('AghrabAndroidApp') ? 'apk' : 'web';
     socket.data.sessionId = generateEphemeralSessionId();
-    socket.data.detectedCountry = detectCountryFromHeaders(socket.handshake.headers);
+    // اعتماد الدولة حصراً من الـ IP الحقيقي للعميل ومنع أي اختيار يدوي مزوّر
+    socket.data.detectedCountry = await resolveCountryFromIp(rawIp, socket.handshake.headers);
     socket.data.verifiedHuman = !config.TURNSTILE_SECRET_KEY;
     socket.data._tempTurnstileIp = config.TURNSTILE_SECRET_KEY ? rawIp : null;
 
@@ -816,6 +983,137 @@ function createAppServer() {
 
   io.on('connection', (socket) => {
     broadcastStats();
+    if (socket.data.userId) {
+      notifyFriendsOfPresenceChange(socket.data.userId);
+    }
+
+    // ربط الجلسة الحية فور تسجيل الدخول أو إنشاء حساب جديد
+    socket.on('auth_sync', (token, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const uid = verifyUserToken(token);
+      if (!uid || !accounts.usersById.has(uid)) {
+        return done({ ok: false });
+      }
+      socket.data.userId = uid;
+      notifyFriendsOfPresenceChange(uid);
+      pushFriendsRefresh(uid);
+      return done({ ok: true, user: accounts.toPublicUser(accounts.usersById.get(uid)) });
+    });
+
+    socket.on('auth_logout_sync', () => {
+      const prevUid = socket.data.userId;
+      socket.data.userId = null;
+      if (prevUid) notifyFriendsOfPresenceChange(prevUid);
+    });
+
+    // =========================================================================
+    // التوافق المتبادل للتسجيل وإعادة التراسل بين الطرفين (Mutual Consent -> Friends)
+    // =========================================================================
+    function finalizeAndNotifyLink(res) {
+      if (!res || !res.ok) return;
+      if (res.status === 'friends_linked') {
+        const sockA = io.sockets.sockets.get(res.socketA);
+        const sockB = io.sockets.sockets.get(res.socketB);
+        if (sockA) sockA.emit('mutual_friend_linked', { friend: res.userB });
+        if (sockB) sockB.emit('mutual_friend_linked', { friend: res.userA });
+        pushFriendsRefresh(res.userA.id);
+        pushFriendsRefresh(res.userB.id);
+      } else if (res.status === 'waiting_partner_account' && res.partnerSocketId) {
+        const pSock = io.sockets.sockets.get(res.partnerSocketId);
+        if (pSock) pSock.emit('mutual_partner_ready');
+      }
+    }
+
+    socket.on('mutual_connect_request', (ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) {
+        return done({ ok: false, errorEn: 'Not in an active chat.', errorAr: 'لست في محادثة نشطة حالياً.' });
+      }
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (!partnerSocket) {
+        return done({ ok: false, errorEn: 'Partner disconnected.', errorAr: 'غادر الطرف الآخر.' });
+      }
+
+      const outcome = accounts.requestMutualConsent(roomInfo.roomId, socket.id, roomInfo.partnerSocketId);
+      if (outcome.status === 'waiting_partner') {
+        partnerSocket.emit('mutual_connect_partner_requested');
+        return done({ ok: true, status: 'waiting_partner' });
+      }
+
+      const { connectionToken } = outcome;
+      socket.emit('mutual_connect_agreed', { connectionToken, alreadySignedIn: Boolean(socket.data.userId) });
+      partnerSocket.emit('mutual_connect_agreed', {
+        connectionToken,
+        alreadySignedIn: Boolean(partnerSocket.data.userId)
+      });
+
+      // ربط فوري تلقائي لأي طرف مسجّل دخول بالفعل!
+      if (socket.data.userId) {
+        const r1 = accounts.attachAccountToConnection(connectionToken, socket.id, socket.data.userId);
+        finalizeAndNotifyLink(r1);
+      }
+      if (partnerSocket.data.userId) {
+        const r2 = accounts.attachAccountToConnection(connectionToken, partnerSocket.id, partnerSocket.data.userId);
+        finalizeAndNotifyLink(r2);
+      }
+
+      return done({ ok: true, status: 'agreed', connectionToken });
+    });
+
+    socket.on('mutual_finalize_friend', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (!socket.data.userId) {
+        return done({ ok: false, errorEn: 'Please sign in or register first.', errorAr: 'يرجى تسجيل الدخول أو إنشاء حساب أولاً.' });
+      }
+      const res = accounts.attachAccountToConnection(payload.connectionToken, socket.id, socket.data.userId);
+      if (!res.ok) return done(res);
+      finalizeAndNotifyLink(res);
+      return done({ ok: true, status: res.status });
+    });
+
+    // المراسلة الخاصة المباشرة بين الأصدقاء المتوافقين فقط
+    socket.on('dm_send', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const fromUserId = socket.data.userId;
+      if (!fromUserId) {
+        return done({ ok: false, errorEn: 'Please sign in first.', errorAr: 'يرجى تسجيل الدخول أولاً.' });
+      }
+      const toUserId = String(payload.toUserId || '').trim();
+      const rate = rateLimiter.checkMessageRate(socket.id);
+      if (!rate.allowed) {
+        return done({ ok: false, errorEn: 'Slow down! Too many messages.', errorAr: rate.reason });
+      }
+
+      const check = inspectAndSanitizeMessage(payload.text, {
+        strictPrivacy: false, // الأصدقاء المتوافقون يتراسلون بحرية مع بقاء فلتر الإساءة والروابط
+        profanityFilter: analytics.settings.profanityFilterEnabled,
+        blockLinks: analytics.settings.linkBlockerEnabled,
+        customBannedWords: analytics.settings.customBannedWords
+      });
+      if (!check.allowed) {
+        return done({ ok: false, errorEn: 'Message blocked by safety filter.', errorAr: check.blockedReason });
+      }
+
+      const res = accounts.sendDirectMessage(fromUserId, toUserId, check.cleanedText);
+      if (!res.ok) return done(res);
+
+      analytics.recordMessage();
+      const fromUser = accounts.toPublicUser(accounts.usersById.get(fromUserId));
+      for (const s of getSocketsForUser(toUserId)) {
+        s.emit('dm_receive', { fromUser, message: res.message });
+      }
+      pushFriendsRefresh(toUserId);
+      pushFriendsRefresh(fromUserId);
+      return done({ ok: true, message: res.message });
+    });
+
+    socket.on('dm_mark_read', (friendId) => {
+      if (socket.data.userId && friendId) {
+        accounts.clearUnread(socket.data.userId, String(friendId));
+        pushFriendsRefresh(socket.data.userId);
+      }
+    });
 
     socket.on('verify_human', async (token, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
@@ -861,7 +1159,8 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
 
-      const country = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      // اعتماد الدولة حصراً من الـ IP الحقيقي للعميل (ممنوع التزوير أو الاختيار اليدوي)
+      const country = socket.data.detectedCountry || config.WORLD_COUNTRIES[0];
       analytics.recordCountryActivity(country.code);
       const matchScope = payload.matchScope === 'same_country' ? 'same_country' : 'all';
       const lockCountry = Boolean(payload.lockCountry);
@@ -1234,9 +1533,10 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
 
-      const userCountry = config.sanitizeCountry(payload.country || socket.data.detectedCountry.code);
+      // اعتماد دولة وهوية المستخدم حصراً من الـ IP الحقيقي للعميل (ممنوع التزوير)
+      const userCountry = socket.data.detectedCountry || config.WORLD_COUNTRIES[0];
       analytics.recordCountryActivity(userCountry.code);
-      // دولة الديوانية المطلوبة (يمكن أن تكون ديوانية دولته أو أي دولة عربية أخرى أو العامة ALL)
+      // دولة الديوانية المطلوبة (يمكنه دخول ديوانية دولته أو أي دولة أخرى في العالم أو العامة ALL، بينما علمه الفعلي يبقى من IP)
       const roomCountry = config.sanitizeCountry(payload.roomCountry || userCountry.code);
       const roomKey = roomCountry.code;
       const roomChannel = getDiwaniyaChannel(roomKey);
@@ -1450,10 +1750,12 @@ function createAppServer() {
     });
 
     socket.on('disconnect', () => {
+      const prevUid = socket.data.userId;
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       rateLimiter.releaseConnection(socket.data.ipHash, socket.id);
       broadcastStats(socket.id);
+      if (prevUid) notifyFriendsOfPresenceChange(prevUid, socket.id);
     });
   });
 
@@ -1466,9 +1768,11 @@ function createAppServer() {
     clearInterval(idleRoomInterval);
     globalHttpLimiter.destroy();
     configHttpLimiter.destroy();
+    authHttpLimiter.destroy();
     adminLoginLimiter.destroy();
     rateLimiter.destroy();
     analytics.destroy();
+    accounts.destroy();
     return new Promise((resolve) => {
       io.close(() => {
         server.close(() => resolve());
@@ -1476,7 +1780,7 @@ function createAppServer() {
     });
   }
 
-  return { app, server, io, analytics, rateLimiter, close };
+  return { app, server, io, analytics, accounts, rateLimiter, close };
 }
 
 if (require.main === module) {

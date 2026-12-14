@@ -1,147 +1,160 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="أغراب بس أحباب — منصة دردشة عربية عشوائية فورية بدون تسجيل، مع 7 ألعاب تفاعلية (شطرنج وشدّة) وديوانية لكل دولة عربية." />
-  <meta name="author" content="معاذ مبارك" />
-  <meta name="copyright" content="جميع الحقوق محفوظة © 2026 أغراب بس أحباب — برمجة وتطوير معاذ مبارك" />
+  <meta name="description" content="Aghrab Global (Strangers & Friends) — Worldwide random chat, 7 live games (Chess & Cards), country lounges for every nation, and mutual-consent friends re-messaging." />
+  <meta name="author" content="Moath Mubarak" />
+  <meta name="copyright" content="© 2026 Aghrab Global (Strangers & Friends) — Developed by Moath Mubarak" />
   <meta name="theme-color" content="#0b101d" />
-  <title>أغراب بس أحباب | دردشة عربية عشوائية وديوانية لكل دولة</title>
+  <title>Aghrab Global | Strangers &amp; Friends — Worldwide Chat &amp; Games</title>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/assets/logo-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=4.5" />
+  <link rel="stylesheet" href="/css/style.css?v=5.0" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
   <div class="bg-orb orb-pink" aria-hidden="true"></div>
   <div class="bg-grid" aria-hidden="true"></div>
 
-  <!-- الشريط العلوي -->
+  <!-- Top Bar -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand" id="brandHomeBtn" role="button" tabindex="0" title="العودة للرئيسية">
-        <img src="/assets/logo-icon.png" alt="شعار أغراب بس أحباب" class="brand-icon" draggable="false" />
+      <div class="brand" id="brandHomeBtn" role="button" tabindex="0" title="Home">
+        <img src="/assets/logo-icon.png" alt="Aghrab Global Logo" class="brand-icon" draggable="false" />
         <div class="brand-text">
-          <span class="brand-name">أغراب بس أحباب</span>
-          <span class="brand-sub">دردشة عربية عشوائية • ديوانية لكل دولة</span>
+          <span class="brand-name" data-i18n="brandName">Aghrab Global</span>
+          <span class="brand-sub" data-i18n="brandSub">Strangers &amp; Friends • Worldwide Lounges</span>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="icon-pill apk-pill" title="تحميل تطبيق أندرويد (APK)">
+        <button id="langToggleBtn" class="icon-pill lang-pill" type="button" title="Switch Language">
+          <span class="pill-ico">🌐</span>
+          <span id="langToggleLabel" class="pill-label" data-i18n="langSwitch">عربي</span>
+        </button>
+
+        <button id="friendsOpenBtn" class="icon-pill friends-pill" type="button" title="Friends & Messages">
+          <span class="pill-ico">👥</span>
+          <span class="pill-label" data-i18n="friendsBtn">Friends</span>
+          <span id="friendsUnreadBadge" class="unread-badge hidden">0</span>
+        </button>
+
+        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="icon-pill apk-pill" title="Download Android APK">
           <span class="pill-ico">📲</span>
-          <span class="pill-label">تطبيق APK</span>
+          <span class="pill-label" data-i18n="apkLabel">APK App</span>
         </a>
 
-        <button id="soundToggleBtn" class="icon-pill" type="button" title="تفعيل أو كتم المؤثرات الصوتية" aria-pressed="true">
+        <button id="soundToggleBtn" class="icon-pill" type="button" title="Toggle Sound" aria-pressed="true">
           <span id="soundIcon" class="pill-ico">🔊</span>
         </button>
 
-        <div class="online-badge" title="عدد المتصلين الآن">
+        <div class="online-badge" title="Live online users">
           <span class="pulse-dot"></span>
-          <span>متصل الآن: <strong id="onlineCount">…</strong></span>
+          <span><span data-i18n="onlineLabel">Online:</span> <strong id="onlineCount">…</strong></span>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- المحتوى الرئيسي -->
+  <!-- Main Content -->
   <main class="main-shell">
-    <!-- 1. شاشة البداية الأنيقة والمختصرة (تظهر بالكامل في شاشة واحدة) -->
+    <!-- 1. Landing View -->
     <section id="landingView" class="landing-card landing-compact glass">
       <div class="hero-brand">
-        <img src="/assets/logo.jpg" alt="أغراب بس أحباب - دردشة عربية عشوائية" class="hero-logo-sm" draggable="false" />
-        <p class="hero-tagline">
-          🔒 بدون تسجيل • 🧹 صفر تخزين • 🎮 7 ألعاب (شطرنج وشدّة) • 🌐 ديوانية لكل دولة
+        <img src="/assets/logo.jpg" alt="Aghrab Global — Strangers & Friends" class="hero-logo-sm" draggable="false" />
+        <p class="hero-tagline" data-i18n="heroTagline">
+          🌍 All Countries • 🔒 Instant Chat • 🎮 7 Games (Chess &amp; Cards) • 🤝 Mutual Friends
         </p>
       </div>
 
-      <!-- صف مختصر: دولتك + نطاق الدردشة الثنائية -->
       <div class="filters-grid">
         <div class="field-group">
-          <label for="countrySelect" class="field-label">دولتك</label>
-          <select id="countrySelect" class="input-control">
-            <option value="ALL">🌍 الوطن العربي (عام)</option>
-          </select>
+          <label class="field-label" data-i18n="yourCountry">Your Country (Auto-Verified by IP)</label>
+          <div id="detectedCountryBadge" class="detected-country-badge" aria-live="polite">
+            <span id="detectedCountryFlag">🌍</span>
+            <strong id="detectedCountryName">Worldwide (Global)</strong>
+            <span class="ip-lock-pill" data-i18n="verifiedByIp">🔒 IP Verified</span>
+          </div>
         </div>
 
         <div class="field-group">
-          <label for="matchScopeSelect" class="field-label">نطاق الدردشة الثنائية</label>
+          <label for="matchScopeSelect" class="field-label" data-i18n="matchScope">1-on-1 Match Scope</label>
           <select id="matchScopeSelect" class="input-control">
-            <option value="all">🌐 كل الدول العربية (أسرع)</option>
-            <option value="same_country">📍 دولتي أولاً ثم توسيع</option>
-            <option value="same_country_locked">🔒 دولتي فقط</option>
+            <option value="all" data-i18n="scopeAll">🌍 Worldwide (Fastest)</option>
+            <option value="same_country" data-i18n="scopeSameFirst">📍 My Country First, then Global</option>
+            <option value="same_country_locked" data-i18n="scopeSameLocked">🔒 My Country Only</option>
           </select>
         </div>
       </div>
 
-      <!-- مكان Cloudflare Turnstile (يظهر فقط عند التفعيل في الإنتاج) -->
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <!-- زران رئيسيان واضحان ومتجاوران: الدردشة الثنائية | الديوانيات -->
       <div class="dual-cta-grid">
         <button id="startChatBtn" type="button" class="action-tile tile-random">
           <span class="tile-icon">💬</span>
-          <strong class="tile-title">دردشة ثنائية عشوائية</strong>
-          <span class="tile-sub">تحدث مع غريب + شطرنج وشدّة و5 ألعاب</span>
+          <strong class="tile-title" data-i18n="startRandomTitle">1-on-1 Random Chat</strong>
+          <span class="tile-sub" data-i18n="startRandomSub">Meet strangers worldwide + Chess, Cards &amp; 5 games</span>
         </button>
 
         <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
-          <span class="tile-badge">متواجد: <b id="landingPublicCount">0</b></span>
-          <span class="tile-icon">🌐</span>
-          <strong class="tile-title">ديوانيات الدول</strong>
-          <span class="tile-sub">غرفة جماعية مخصصة لكل دولة عربية</span>
+          <span class="tile-badge"><span data-i18n="inLoungesBadge">Live:</span> <b id="landingPublicCount">0</b></span>
+          <span class="tile-icon">🌍</span>
+          <strong class="tile-title" data-i18n="loungesTitle">World Country Lounges</strong>
+          <span class="tile-sub" data-i18n="loungesSub">Live group lounge for every country in the world</span>
         </button>
       </div>
 
       <p class="legal-note">
-        بالدخول تقرّ بأن عمرك 18 عاماً أو أكثر وتلتزم بالآداب العامة واحترام الآخرين •
-        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="apk-inline-link">📲 تحميل تطبيق الأندرويد (APK)</a>
+        <span data-i18n="legalPrefix">By entering you confirm you are 18+ and agree to treat everyone respectfully •</span>
+        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="apk-inline-link" data-i18n="apkInlineLink">📲 Download Android App (APK)</a>
       </p>
     </section>
 
-    <!-- 2. شاشة الدردشة الثنائية العشوائية والألعاب -->
-    <section id="chatView" class="chat-shell glass hidden" aria-label="غرفة الدردشة الثنائية">
+    <!-- 2. 1-on-1 Random Chat & Games View -->
+    <section id="chatView" class="chat-shell glass hidden" aria-label="1-on-1 Chat Room">
       <div class="chat-header">
         <div class="partner-info">
           <div class="partner-avatar" id="partnerAvatar">👤</div>
           <div class="partner-meta">
             <div class="partner-title-row">
-              <h2 id="partnerTitle">جاري البحث عن غريب...</h2>
+              <h2 id="partnerTitle" data-i18n="searchingTitle">Searching for a stranger...</h2>
             </div>
-            <p id="partnerSub">نبحث لك عن شخص متصل الآن</p>
+            <p id="partnerSub" data-i18n="searchingSub">Finding someone online for you right now</p>
           </div>
         </div>
 
         <div class="chat-controls">
-          <button id="panicExitBtn" type="button" class="ctrl-btn ctrl-ghost" title="خروج فوري ومسح المحادثة (Esc)">
-            🧹 خروج
+          <button id="keepInTouchBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="btnKeepInTouch">
+            🤝 Keep in Touch
           </button>
-          <button id="reportBtn" type="button" class="ctrl-btn ctrl-danger" disabled title="إبلاغ وحظر إعادة المطابقة">
-            🚩 إبلاغ
+          <button id="panicExitBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="btnExit">
+            🧹 Exit
           </button>
-          <button id="skipBtn" type="button" class="ctrl-btn ctrl-warn">
-            التالي ⏭️
+          <button id="reportBtn" type="button" class="ctrl-btn ctrl-danger" disabled data-i18n="btnReport">
+            🚩 Report
+          </button>
+          <button id="skipBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="btnNext">
+            Next ⏭️
           </button>
         </div>
       </div>
 
-      <!-- شريط الألعاب السبعة -->
+      <!-- 7 Mini-Games Bar -->
       <div id="gamesBar" class="games-bar">
-        <span class="games-label">🎮 الألعاب (7):</span>
+        <span class="games-label" data-i18n="gamesLabel">🎮 Games (7):</span>
         <div class="games-scroll">
-          <button type="button" class="game-pill" data-game="chess" disabled>♟️ شطرنج</button>
-          <button type="button" class="game-pill" data-game="basra" disabled>🃏 شدّة (باصرة)</button>
-          <button type="button" class="game-pill" data-game="ttt" disabled>❌ إكس أو</button>
-          <button type="button" class="game-pill" data-game="c4" disabled>🔴 أربعة في صف</button>
-          <button type="button" class="game-pill" data-game="rps" disabled>✊ حجر ورقة مقص</button>
-          <button type="button" class="game-pill" data-game="wyr" disabled>🎲 لو خيروك</button>
-          <button type="button" class="game-pill" data-game="icebreaker" disabled>💡 سؤال كسر جليد</button>
+          <button type="button" class="game-pill" data-game="chess" disabled data-i18n="gameChess">♟️ Chess</button>
+          <button type="button" class="game-pill" data-game="basra" disabled data-i18n="gameBasra">🃏 Cards (Basra)</button>
+          <button type="button" class="game-pill" data-game="ttt" disabled data-i18n="gameTtt">❌ Tic-Tac-Toe</button>
+          <button type="button" class="game-pill" data-game="c4" disabled data-i18n="gameC4">🔴 Connect Four</button>
+          <button type="button" class="game-pill" data-game="rps" disabled data-i18n="gameRps">✊ Rock Paper Scissors</button>
+          <button type="button" class="game-pill" data-game="wyr" disabled data-i18n="gameWyr">🎲 Would You Rather</button>
+          <button type="button" class="game-pill" data-game="icebreaker" disabled data-i18n="gameIce">💡 Icebreaker</button>
         </div>
       </div>
 
@@ -149,23 +162,23 @@
 
       <div id="typingIndicator" class="typing-bar hidden">
         <span class="typing-dots"><span></span><span></span><span></span></span>
-        <span>الطرف الآخر يكتب الآن...</span>
+        <span data-i18n="typingNow">Stranger is typing...</span>
       </div>
 
       <div class="input-dock">
-        <div id="chatEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="اختر إيموجي"></div>
+        <div id="chatEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="Emoji"></div>
         <div id="chatRecBar" class="rec-indicator hidden">
           <span class="rec-dot"></span>
-          <span>جاري التسجيل الصوتي: <strong id="chatRecTimer">00:00</strong></span>
-          <button id="chatRecCancelBtn" type="button" class="rec-cancel-btn">إلغاء</button>
+          <span><span data-i18n="recordingVoice">Recording voice:</span> <strong id="chatRecTimer">00:00</strong></span>
+          <button id="chatRecCancelBtn" type="button" class="rec-cancel-btn" data-i18n="cancel">Cancel</button>
         </div>
 
         <form id="chatForm" class="chat-input-bar">
           <div class="media-tools-row">
-            <button id="chatEmojiBtn" type="button" class="media-icon-btn" disabled title="إيموجي">😊</button>
-            <button id="chatImgBtn" type="button" class="media-icon-btn" disabled title="إرسال صورة">📷</button>
-            <button id="chatAudioFileBtn" type="button" class="media-icon-btn" disabled title="رفع ملف صوتي">🎵</button>
-            <button id="chatMicBtn" type="button" class="media-icon-btn" disabled title="تسجيل رسالة صوتية">🎤</button>
+            <button id="chatEmojiBtn" type="button" class="media-icon-btn" disabled title="Emoji">😊</button>
+            <button id="chatImgBtn" type="button" class="media-icon-btn" disabled title="Send Image">📷</button>
+            <button id="chatAudioFileBtn" type="button" class="media-icon-btn" disabled title="Upload Audio">🎵</button>
+            <button id="chatMicBtn" type="button" class="media-icon-btn" disabled title="Record Voice">🎤</button>
             <input id="chatImgInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
             <input id="chatAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/webm,audio/mp4,audio/x-m4a" class="hidden" />
           </div>
@@ -175,34 +188,39 @@
             autocomplete="off"
             maxlength="800"
             disabled
-            placeholder="اكتب رسالتك هنا..."
+            data-i18n-placeholder="chatPlaceholder"
+            placeholder="Type your message..."
             class="chat-input"
           />
-          <button id="sendBtn" type="submit" disabled class="btn-send">إرسال</button>
+          <button id="sendBtn" type="submit" disabled class="btn-send" data-i18n="send">Send</button>
         </form>
       </div>
     </section>
 
-    <!-- 3. شاشة ديوانية الدولة (الغرفة الجماعية) -->
-    <section id="publicRoomView" class="chat-shell glass hidden" aria-label="ديوانية الدولة">
+    <!-- 3. World Country Lounge View -->
+    <section id="publicRoomView" class="chat-shell glass hidden" aria-label="Country Lounge">
       <div class="chat-header">
         <div class="partner-info">
-          <div class="partner-avatar" id="publicRoomFlag">🌐</div>
+          <div class="partner-avatar" id="publicRoomFlag">🌍</div>
           <div class="partner-meta">
             <div class="partner-title-row">
-              <h2 id="publicRoomTitle">الديوانية العربية العامة</h2>
+              <h2 id="publicRoomTitle" data-i18n="loungeGlobalTitle">Global World Lounge</h2>
             </div>
-            <p id="publicRoomSub">المتواجدون في هذه الديوانية: <strong id="publicRoomCount">1</strong> • محادثة مؤقتة بلا تخزين</p>
+            <p id="publicRoomSub">
+              <span data-i18n="loungeMembersPrefix">People in this lounge:</span>
+              <strong id="publicRoomCount">1</strong>
+              <span data-i18n="loungeMembersSuffix">• Ephemeral &amp; Zero Storage</span>
+            </p>
           </div>
         </div>
 
         <div class="chat-controls">
-          <select id="diwaniyaSwitchSelect" class="diwaniya-switch-select" aria-label="تبديل الديوانية"></select>
-          <button id="switchToRandomBtn" type="button" class="ctrl-btn ctrl-warn">
-            💬 دردشة ثنائية
+          <select id="diwaniyaSwitchSelect" class="diwaniya-switch-select" aria-label="Switch Lounge"></select>
+          <button id="switchToRandomBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="btnSwitchRandom">
+            💬 1-on-1 Chat
           </button>
-          <button id="leavePublicRoomBtn" type="button" class="ctrl-btn ctrl-ghost" title="مغادرة الديوانية (Esc)">
-            🧹 خروج
+          <button id="leavePublicRoomBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="btnExit">
+            🧹 Exit
           </button>
         </div>
       </div>
@@ -210,19 +228,19 @@
       <div id="publicMessagesContainer" class="messages-area" role="log" aria-live="polite"></div>
 
       <div class="input-dock">
-        <div id="pubEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="اختر إيموجي"></div>
+        <div id="pubEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="Emoji"></div>
         <div id="pubRecBar" class="rec-indicator hidden">
           <span class="rec-dot"></span>
-          <span>جاري التسجيل الصوتي: <strong id="pubRecTimer">00:00</strong></span>
-          <button id="pubRecCancelBtn" type="button" class="rec-cancel-btn">إلغاء</button>
+          <span><span data-i18n="recordingVoice">Recording voice:</span> <strong id="pubRecTimer">00:00</strong></span>
+          <button id="pubRecCancelBtn" type="button" class="rec-cancel-btn" data-i18n="cancel">Cancel</button>
         </div>
 
         <form id="publicChatForm" class="chat-input-bar">
           <div class="media-tools-row">
-            <button id="pubEmojiBtn" type="button" class="media-icon-btn" title="إيموجي">😊</button>
-            <button id="pubImgBtn" type="button" class="media-icon-btn" title="إرسال صورة">📷</button>
-            <button id="pubAudioFileBtn" type="button" class="media-icon-btn" title="رفع ملف صوتي">🎵</button>
-            <button id="pubMicBtn" type="button" class="media-icon-btn" title="تسجيل رسالة صوتية">🎤</button>
+            <button id="pubEmojiBtn" type="button" class="media-icon-btn" title="Emoji">😊</button>
+            <button id="pubImgBtn" type="button" class="media-icon-btn" title="Send Image">📷</button>
+            <button id="pubAudioFileBtn" type="button" class="media-icon-btn" title="Upload Audio">🎵</button>
+            <button id="pubMicBtn" type="button" class="media-icon-btn" title="Record Voice">🎤</button>
             <input id="pubImgInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
             <input id="pubAudioInput" type="file" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/webm,audio/mp4,audio/x-m4a" class="hidden" />
           </div>
@@ -231,30 +249,42 @@
             type="text"
             autocomplete="off"
             maxlength="800"
-            placeholder="شارك رسالتك في الديوانية..."
+            data-i18n-placeholder="loungePlaceholder"
+            placeholder="Share a message in the lounge..."
             class="chat-input"
           />
-          <button id="publicSendBtn" type="submit" class="btn-send">إرسال</button>
+          <button id="publicSendBtn" type="submit" class="btn-send" data-i18n="send">Send</button>
         </form>
       </div>
     </section>
   </main>
 
-  <!-- نافذة اختيار ديوانية الدولة (تفتح عند الضغط على زر ديوانيات الدول) -->
+  <!-- World Country Lounges Modal -->
   <div id="diwaniyaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="diwaniyaModalTitle">
     <div class="modal-card modal-diwaniya glass">
       <div class="modal-header">
-        <h3 id="diwaniyaModalTitle">🌐 اختر ديوانية الدولة</h3>
-        <button id="closeDiwaniyaModalBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
+        <h3 id="diwaniyaModalTitle" data-i18n="chooseLoungeTitle">🌍 Choose a Country Lounge</h3>
+        <button id="closeDiwaniyaModalBtn" type="button" class="modal-close" aria-label="Close">✕</button>
       </div>
 
       <div class="field-group">
-        <label for="publicNicknameInput" class="field-label">اسم مستعار مؤقت (اختياري)</label>
+        <label for="publicNicknameInput" class="field-label" data-i18n="nicknameLabel">Temporary Nickname (optional)</label>
         <input
           id="publicNicknameInput"
           type="text"
           maxlength="18"
-          placeholder="اتركه فارغاً لتوليد اسم تلقائي..."
+          data-i18n-placeholder="nicknamePlaceholder"
+          placeholder="Leave empty for an automatic nickname..."
+          class="input-control"
+        />
+      </div>
+
+      <div class="field-group">
+        <input
+          id="diwaniyaSearchInput"
+          type="search"
+          data-i18n-placeholder="searchCountryPlaceholder"
+          placeholder="🔍 Search any country..."
           class="input-control"
         />
       </div>
@@ -263,58 +293,149 @@
     </div>
   </div>
 
-  <!-- تذييل الحقوق والمطوّر -->
-  <footer class="site-footer">
-    <div class="footer-inner">
-      <span>© 2026 <strong>أغراب بس أحباب</strong> — جميع الحقوق محفوظة</span>
-      <span class="footer-sep" aria-hidden="true">•</span>
-      <span class="dev-credit">برمجة وتطوير <strong class="dev-name">معاذ مبارك</strong></span>
-    </div>
-  </footer>
+  <!-- Mutual Friends Auth Modal (Quick Sign Up / Sign In) -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card modal-sm glass">
+      <div class="modal-header">
+        <h3 id="authModalTitle" data-i18n="authTitle">🤝 Mutual Friends Account</h3>
+        <button id="closeAuthModalBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
 
-  <!-- شاشة وضع الصيانة الحية (مربوطة مباشرة بلوحة التحكم) -->
-  <div id="maintenanceOverlay" class="maint-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="maintenanceOverlayTitle">
-    <div class="maint-card glass">
-      <img src="/assets/logo-icon.png" alt="أغراب بس أحباب" class="maint-logo" draggable="false" />
-      <span class="maint-badge">🚧 وضع الصيانة مفعّل</span>
-      <h2 id="maintenanceOverlayTitle">المنصة قيد التطوير والصيانة حالياً</h2>
-      <p id="maintenanceOverlayMsg" class="maint-desc">نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!</p>
-      <button id="maintenanceRetryBtn" type="button" class="btn-maint-retry">🔄 التحقق من عودة المنصة</button>
-      <p class="maint-credit">برمجة وتطوير <strong>معاذ مبارك</strong></p>
+      <div id="authMatchBanner" class="auth-match-banner hidden" data-i18n="authMatchBanner">
+        🎉 You both agreed to keep in touch! Create a quick account or sign in to become Friends and message anytime.
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="authTabRegister" type="button" class="auth-tab-btn active" data-i18n="authTabRegister">Create Account</button>
+        <button id="authTabLogin" type="button" class="auth-tab-btn" data-i18n="authTabLogin">Sign In</button>
+      </div>
+
+      <form id="authForm" class="auth-form">
+        <div class="field-group">
+          <label for="authUsernameInput" class="field-label" data-i18n="usernameLabel">Username (English letters, numbers, _)</label>
+          <input id="authUsernameInput" type="text" required minlength="3" maxlength="20" autocomplete="username" data-i18n-placeholder="usernamePlaceholder" placeholder="e.g. alex_99" class="input-control" />
+        </div>
+
+        <div id="authDisplayNameGroup" class="field-group">
+          <label for="authDisplayNameInput" class="field-label" data-i18n="displayNameLabel">Display Name</label>
+          <input id="authDisplayNameInput" type="text" maxlength="24" data-i18n-placeholder="displayNamePlaceholder" placeholder="How your friends see you" class="input-control" />
+        </div>
+
+        <div class="field-group">
+          <label for="authPasswordInput" class="field-label" data-i18n="passwordLabel">Password (6+ characters)</label>
+          <input id="authPasswordInput" type="password" required minlength="6" maxlength="64" autocomplete="current-password" data-i18n-placeholder="passwordPlaceholder" placeholder="••••••••" class="input-control" />
+        </div>
+
+        <p id="authErrorText" class="auth-error hidden"></p>
+        <button id="authSubmitBtn" type="submit" class="btn-maint-retry" data-i18n="authSubmitRegister">Create Account &amp; Connect 🤝</button>
+      </form>
     </div>
   </div>
 
-  <!-- إشعار عائم (Toast) -->
+  <!-- Friends List & Private Re-Messaging Modal -->
+  <div id="friendsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="friendsModalTitle">
+    <div class="modal-card modal-friends glass">
+      <div class="modal-header">
+        <div>
+          <h3 id="friendsModalTitle" data-i18n="friendsTitle">👥 My Mutual Friends</h3>
+          <p id="friendsUserMeta" class="friends-user-meta"></p>
+        </div>
+        <div class="friends-header-actions">
+          <button id="friendsLogoutBtn" type="button" class="ctrl-btn ctrl-ghost hidden" data-i18n="signOutBtn">Sign Out</button>
+          <button id="closeFriendsModalBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <!-- Guest prompt when not signed in -->
+      <div id="friendsGuestPane" class="friends-guest-pane">
+        <p class="modal-desc" data-i18n="signInToSeeFriends">
+          Sign in or create a free account to view your mutual friends and private messages.
+        </p>
+        <button id="friendsOpenAuthBtn" type="button" class="btn-maint-retry" data-i18n="openSignInBtn">🔐 Sign In / Create Account</button>
+      </div>
+
+      <!-- Signed-in Friends + Private Chat split pane -->
+      <div id="friendsMainPane" class="friends-split hidden">
+        <div class="friends-list-col">
+          <p class="friends-sub-hint" data-i18n="friendsSubtitle">Only people you mutually agreed to stay in touch with appear here.</p>
+          <div id="friendsListContainer" class="friends-list"></div>
+        </div>
+
+        <div class="friends-dm-col">
+          <div id="dmHeader" class="dm-header hidden">
+            <div class="dm-peer-meta">
+              <strong id="dmPeerName"></strong>
+              <span id="dmPeerStatus" class="dm-peer-status"></span>
+            </div>
+            <button id="dmRemoveFriendBtn" type="button" class="ctrl-btn ctrl-danger" title="Remove Friend">🗑️</button>
+          </div>
+          <div id="dmEmptyHint" class="dm-empty-hint" data-i18n="dmSelectHint">
+            Select a friend to open your private chat.
+          </div>
+          <div id="dmMessagesArea" class="dm-messages hidden"></div>
+          <form id="dmForm" class="dm-input-bar hidden">
+            <input id="dmMessageInput" type="text" maxlength="800" autocomplete="off" data-i18n-placeholder="dmPlaceholder" placeholder="Message your friend..." class="chat-input" />
+            <button type="submit" class="btn-send" data-i18n="send">Send</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <span data-i18n="footerRights">© 2026 Aghrab Global (Strangers &amp; Friends) — All Rights Reserved</span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="dev-credit"><span data-i18n="footerDev">Developed by</span> <strong class="dev-name" data-i18n="devName">Moath Mubarak</strong></span>
+    </div>
+  </footer>
+
+  <!-- Live Maintenance Overlay -->
+  <div id="maintenanceOverlay" class="maint-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="maintenanceOverlayTitle">
+    <div class="maint-card glass">
+      <img src="/assets/logo-icon.png" alt="Aghrab Global" class="maint-logo" draggable="false" />
+      <span class="maint-badge" data-i18n="maintBadge">🚧 Maintenance Mode Active</span>
+      <h2 id="maintenanceOverlayTitle" data-i18n="maintTitle">Platform Under Maintenance</h2>
+      <p id="maintenanceOverlayMsg" class="maint-desc">We are currently upgrading the platform. We will be back in minutes!</p>
+      <button id="maintenanceRetryBtn" type="button" class="btn-maint-retry" data-i18n="maintRetry">🔄 Check Status Again</button>
+      <p class="maint-credit"><span data-i18n="footerDev">Developed by</span> <strong data-i18n="devName">Moath Mubarak</strong></p>
+    </div>
+  </div>
+
+  <!-- Toast Host -->
   <div id="toastHost" class="toast-host" aria-live="assertive"></div>
 
-  <!-- نافذة تأكيد الإبلاغ -->
+  <!-- Report Modal -->
   <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
     <div class="modal-card modal-sm glass">
       <div class="modal-header">
-        <h3 id="reportModalTitle">🚩 الإبلاغ عن مستخدم</h3>
-        <button id="cancelReportBtn" type="button" class="modal-close" aria-label="إغلاق">✕</button>
+        <h3 id="reportModalTitle" data-i18n="reportTitle">🚩 Report User</h3>
+        <button id="cancelReportBtn" type="button" class="modal-close" aria-label="Close">✕</button>
       </div>
-      <p class="modal-desc">
-        اختر سبب البلاغ حتى تتمكن الإدارة من معالجة المشكلة بدقة. لن يتم ربطك بهذا المستخدم مجدداً.
+      <p class="modal-desc" data-i18n="reportDesc">
+        Select the reason so moderators can review the issue. You will never be matched with this user again.
       </p>
-      <div id="reportReasonsGrid" class="report-reasons-grid" role="radiogroup" aria-label="سبب البلاغ">
-        <button type="button" class="report-reason-btn active" data-reason="profanity">🤬 ألفاظ غير لائقة / إساءة</button>
-        <button type="button" class="report-reason-btn" data-reason="harassment">🚨 تحرش أو محتوى إباحي</button>
-        <button type="button" class="report-reason-btn" data-reason="spam">📢 إزعاج أو سبام / روابط</button>
-        <button type="button" class="report-reason-btn" data-reason="scam">🎭 انتحال أو احتيال</button>
-        <button type="button" class="report-reason-btn" data-reason="other">⚠️ مخالفة أخرى</button>
+      <div id="reportReasonsGrid" class="report-reasons-grid" role="radiogroup" aria-label="Report Reason">
+        <button type="button" class="report-reason-btn active" data-reason="profanity" data-i18n="reasonProfanity">🤬 Offensive language / Abuse</button>
+        <button type="button" class="report-reason-btn" data-reason="harassment" data-i18n="reasonHarassment">🚨 Harassment or explicit content</button>
+        <button type="button" class="report-reason-btn" data-reason="spam" data-i18n="reasonSpam">📢 Spam or external links</button>
+        <button type="button" class="report-reason-btn" data-reason="scam" data-i18n="reasonScam">🎭 Impersonation or scam</button>
+        <button type="button" class="report-reason-btn" data-reason="other" data-i18n="reasonOther">⚠️ Other violation</button>
       </div>
       <div class="modal-actions">
-        <button id="confirmReportBtn" type="button" class="ctrl-btn ctrl-danger">تأكيد الإبلاغ والحظر</button>
-        <button id="dismissReportBtn" type="button" class="ctrl-btn ctrl-ghost">إلغاء</button>
+        <button id="confirmReportBtn" type="button" class="ctrl-btn ctrl-danger" data-i18n="confirmReport">Confirm Report &amp; Block</button>
+        <button id="dismissReportBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="cancel">Cancel</button>
       </div>
     </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/audio.js?v=4.4"></script>
-  <script src="/js/gamesUI.js?v=4.4"></script>
-  <script src="/js/mediaTools.js?v=4.4"></script>
-  <script src="/js/app.js?v=4.5"></script>
+  <script src="/js/i18n.js?v=5.0"></script>
+  <script src="/js/audio.js?v=5.0"></script>
+  <script src="/js/gamesUI.js?v=5.0"></script>
+  <script src="/js/mediaTools.js?v=5.0"></script>
+  <script src="/js/friendsUI.js?v=5.0"></script>
+  <script src="/js/app.js?v=5.0"></script>
 </body>
 </html>

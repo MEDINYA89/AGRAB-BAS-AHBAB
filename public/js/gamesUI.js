@@ -69,24 +69,30 @@
     }
 
     renderIcebreaker(data) {
+      const isEn = window.I18n && window.I18n.getLang() === 'en';
       const card = el('div', 'game-card');
-      card.appendChild(el('div', 'game-card-title', data.title));
-      card.appendChild(el('div', 'game-card-body', data.question));
+      card.appendChild(el('div', 'game-card-title', isEn && data.titleEn ? data.titleEn : data.title));
+      card.appendChild(el('div', 'game-card-body', isEn && data.questionEn ? data.questionEn : data.question));
       this.container.appendChild(card);
     }
 
     renderWouldYouRather(data) {
+      const isEn = window.I18n && window.I18n.getLang() === 'en';
       const card = el('div', 'game-card');
-      card.appendChild(el('div', 'game-card-title', data.title));
-      card.appendChild(el('div', 'game-card-body', data.prompt));
+      card.appendChild(el('div', 'game-card-title', isEn && data.titleEn ? data.titleEn : data.title));
+      card.appendChild(el('div', 'game-card-body', isEn && data.promptEn ? data.promptEn : data.prompt));
 
       const btnRow = el('div', 'game-actions-row');
-      const btnA = el('button', 'game-choice-btn', `🅰️ ${data.optionA}`);
+      const btnA = el('button', 'game-choice-btn', `🅰️ ${isEn && data.optionAEn ? data.optionAEn : data.optionA}`);
       btnA.type = 'button';
-      const btnB = el('button', 'game-choice-btn', `🅱️ ${data.optionB}`);
+      const btnB = el('button', 'game-choice-btn', `🅱️ ${isEn && data.optionBEn ? data.optionBEn : data.optionB}`);
       btnB.type = 'button';
 
-      const status = el('div', 'game-status', 'اختر إجابتك بسرية لتظهر النتيجة معاً');
+      const status = el(
+        'div',
+        'game-status',
+        isEn ? 'Pick secretly — both answers reveal together!' : 'اختر إجابتك بسرية لتظهر النتيجة معاً'
+      );
 
       const vote = (choice) => {
         btnA.disabled = true;

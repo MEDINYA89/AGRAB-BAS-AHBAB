@@ -2343,3 +2343,319 @@ select {
   color: #ffffff;
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.25);
 }
+
+/* ================= v5.0: Bilingual Switcher + Mutual Friends & DM ================= */
+.lang-pill {
+  background: rgba(34, 211, 238, 0.14);
+  border-color: rgba(34, 211, 238, 0.38);
+  color: #e0f2fe;
+}
+.friends-pill {
+  position: relative;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.38);
+  color: #d1fae5;
+}
+.unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f43f5e;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.unread-badge.hidden { display: none; }
+
+.ctrl-match {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+.ctrl-match:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.3);
+  color: #ffffff;
+}
+.ctrl-match.is-pulse {
+  background: linear-gradient(135deg, #10b981, #06b6d4);
+  border-color: transparent;
+  color: #ffffff;
+  animation: match-pulse 1.2s ease-in-out infinite;
+}
+.ctrl-match.is-linked {
+  background: rgba(16, 185, 129, 0.26);
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #6ee7b7;
+  opacity: 1;
+}
+@keyframes match-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+}
+
+/* Auth Modal */
+.auth-match-banner {
+  padding: 11px 13px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.auth-tab-btn {
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.72);
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.auth-tab-btn.active {
+  background: var(--grad-btn);
+  border-color: transparent;
+  color: #ffffff;
+}
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.auth-error {
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(244, 63, 94, 0.18);
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  color: #fecdd3;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* Friends & Direct Messaging Modal */
+.modal-friends {
+  max-width: 780px;
+  width: 96vw;
+  max-height: 86dvh;
+  display: flex;
+  flex-direction: column;
+}
+.friends-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.friends-user-meta {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: #38bdf8;
+  font-weight: 700;
+}
+.friends-guest-pane {
+  padding: 18px 4px 6px;
+  text-align: center;
+}
+.friends-split {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 12px;
+  min-height: 360px;
+  max-height: 68dvh;
+  overflow: hidden;
+}
+.friends-list-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
+  padding-inline-end: 10px;
+}
+.friends-sub-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+.friends-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.friends-empty-note {
+  margin: 8px 0;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  line-height: 1.65;
+}
+.friend-row {
+  width: 100%;
+  text-align: start;
+  padding: 10px 11px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(15, 23, 42, 0.65);
+  color: #f8fafc;
+  font-family: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.friend-row.active,
+.friend-row:hover {
+  border-color: rgba(34, 211, 238, 0.5);
+  background: rgba(34, 211, 238, 0.12);
+}
+.friend-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.friend-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.presence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #64748b;
+  flex-shrink: 0;
+}
+.presence-dot.online { background: #10b981; }
+.friend-unread-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f43f5e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.friend-preview {
+  font-size: 0.74rem;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.friends-dm-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.dm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dm-peer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+.dm-peer-status {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+.dm-empty-hint {
+  margin: auto;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.86rem;
+  padding: 20px;
+}
+.dm-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 4px;
+  min-height: 200px;
+}
+.dm-input-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .friends-split {
+    grid-template-columns: 1fr;
+    max-height: 72dvh;
+    overflow-y: auto;
+  }
+  .friends-list-col {
+    border-inline-end: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    padding-inline-end: 0;
+    padding-bottom: 10px;
+    max-height: 180px;
+  }
+  .dm-messages {
+    min-height: 190px;
+    max-height: 260px;
+  }
+}
+
+/* LTR/RTL adjustments */
+html[dir="ltr"] .report-reason-btn {
+  text-align: left;
+}
+
+.detected-country-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  color: #f8fafc;
+  font-size: 0.9rem;
+}
+.detected-country-badge strong {
+  flex: 1;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ip-lock-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  color: #6ee7b7;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}

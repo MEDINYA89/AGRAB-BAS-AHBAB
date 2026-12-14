@@ -1,0 +1,343 @@
+/* Bilingual i18n Engine (English + Arabic) — Aghrab Global / أغراب بس أحباب | Developed by Moath Mubarak */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'aghrab_lang';
+
+  const DICT = {
+    en: {
+      pageTitle: 'Aghrab Global | Strangers & Friends — Worldwide Chat & Games',
+      brandName: 'Aghrab Global',
+      brandSub: 'Strangers & Friends • Worldwide Lounges',
+      apkLabel: 'APK App',
+      friendsBtn: 'Friends',
+      langSwitch: 'عربي',
+      onlineLabel: 'Online:',
+      heroTagline: '🌍 All Countries • 🔒 Instant Chat • 🎮 7 Games (Chess & Cards) • 🤝 Mutual Friends',
+      yourCountry: 'Your Country (Auto-Verified by IP)',
+      verifiedByIp: '🔒 IP Verified',
+      matchScope: '1-on-1 Match Scope',
+      scopeAll: '🌍 Worldwide (Fastest)',
+      scopeSameFirst: '📍 My Country First, then Global',
+      scopeSameLocked: '🔒 My Country Only',
+      startRandomTitle: '1-on-1 Random Chat',
+      startRandomSub: 'Meet strangers worldwide + Chess, Cards & 5 games',
+      loungesTitle: 'World Country Lounges',
+      loungesSub: 'Live group lounge for every country in the world',
+      inLoungesBadge: 'Live:',
+      legalPrefix: 'By entering you confirm you are 18+ and agree to treat everyone respectfully •',
+      apkInlineLink: '📲 Download Android App (APK)',
+
+      searchingTitle: 'Searching for a stranger...',
+      searchingSub: 'Finding someone online for you right now',
+      btnKeepInTouch: '🤝 Keep in Touch',
+      btnKeepInTouchWaiting: '⏳ Waiting for partner...',
+      btnKeepInTouchAccept: '🤝 Accept Match!',
+      btnKeepInTouchDone: '✅ Friends!',
+      btnExit: '🧹 Exit',
+      btnReport: '🚩 Report',
+      btnNext: 'Next ⏭️',
+      gamesLabel: '🎮 Games (7):',
+      gameChess: '♟️ Chess',
+      gameBasra: '🃏 Cards (Basra)',
+      gameTtt: '❌ Tic-Tac-Toe',
+      gameC4: '🔴 Connect Four',
+      gameRps: '✊ Rock Paper Scissors',
+      gameWyr: '🎲 Would You Rather',
+      gameIce: '💡 Icebreaker',
+      typingNow: 'Stranger is typing...',
+      recordingVoice: 'Recording voice:',
+      cancel: 'Cancel',
+      chatPlaceholder: 'Type your message...',
+      send: 'Send',
+
+      loungeGlobalTitle: 'Global World Lounge',
+      loungeMembersPrefix: 'People in this lounge:',
+      loungeMembersSuffix: '• Ephemeral & Zero Storage',
+      btnSwitchRandom: '💬 1-on-1 Chat',
+      loungePlaceholder: 'Share a message in the lounge...',
+
+      chooseLoungeTitle: '🌍 Choose a Country Lounge',
+      nicknameLabel: 'Temporary Nickname (optional)',
+      nicknamePlaceholder: 'Leave empty for an automatic nickname...',
+      searchCountryPlaceholder: '🔍 Search any country...',
+
+      reportTitle: '🚩 Report User',
+      reportDesc: 'Select the reason so moderators can review the issue. You will never be matched with this user again.',
+      reasonProfanity: '🤬 Offensive language / Abuse',
+      reasonHarassment: '🚨 Harassment or explicit content',
+      reasonSpam: '📢 Spam or external links',
+      reasonScam: '🎭 Impersonation or scam',
+      reasonOther: '⚠️ Other violation',
+      confirmReport: 'Confirm Report & Block',
+
+      maintBadge: '🚧 Maintenance Mode Active',
+      maintTitle: 'Platform Under Maintenance',
+      maintRetry: '🔄 Check Status Again',
+
+      authTitle: '🤝 Mutual Friends Account',
+      authMatchBanner: '🎉 You both agreed to keep in touch! Create a quick account or sign in to become Friends and message anytime.',
+      authTabRegister: 'Create Account',
+      authTabLogin: 'Sign In',
+      usernameLabel: 'Username (English letters, numbers, _)',
+      usernamePlaceholder: 'e.g. alex_99',
+      displayNameLabel: 'Display Name',
+      displayNamePlaceholder: 'How your friends see you',
+      passwordLabel: 'Password (6+ characters)',
+      passwordPlaceholder: '••••••••',
+      authSubmitRegister: 'Create Account & Connect 🤝',
+      authSubmitLogin: 'Sign In 🔐',
+
+      friendsTitle: '👥 My Mutual Friends',
+      friendsSubtitle: 'Only people you mutually agreed to stay in touch with appear here.',
+      friendsEmpty: 'No friends yet! In a 1-on-1 chat, click «🤝 Keep in Touch» — once both sides agree, you can register and message here anytime.',
+      signInToSeeFriends: 'Sign in or create a free account to view your mutual friends and private messages.',
+      openSignInBtn: '🔐 Sign In / Create Account',
+      signOutBtn: 'Sign Out',
+      dmSelectHint: 'Select a friend to open your private chat.',
+      dmPlaceholder: 'Message your friend...',
+      friendOnline: 'Online',
+      friendOffline: 'Offline',
+      removeFriendConfirm: 'Remove this friend? You will no longer be able to message each other.',
+
+      footerRights: '© 2026 Aghrab Global (Strangers & Friends) — All Rights Reserved',
+      footerDev: 'Developed by',
+      devName: 'Moath Mubarak',
+
+      // Dynamic messages
+      strangerFrom: 'Stranger from {country}',
+      connectedSub: 'Connected now • Instant & Private',
+      matchedSys: '🎉 Matched with someone from ({country}). Say hi, play a game, or click «🤝 Keep in Touch» if you click!',
+      relaxedSys: '🌍 Expanded search worldwide to match you faster.',
+      searchingSys: '⏳ Searching for a chat partner...',
+      activeStatsSub: 'In active chats: {active} • Waiting: {waiting}',
+      partnerLeftTitle: 'Partner left — auto-matching...',
+      partnerLeftSub: 'Automatically finding a new stranger in a moment',
+      partnerLeftSys: '⚠️ Partner left the chat. Auto-matching with someone new...',
+      partnerWantsConnect: '🤝 The stranger wants to stay in touch! Click «🤝 Accept Match!» above if you agree.',
+      youRequestedConnect: '🤝 Request sent! Waiting for the stranger to agree too...',
+      bothAgreedSignIn: '🎉 Mutual match! Sign in or create a quick account now to save each other as Friends.',
+      waitingPartnerAccount: '✅ Your account is linked! Waiting for your partner to finish signing in...',
+      partnerReadyWaitingYou: '🎉 Your partner linked their account! Finish signing in so you both become Friends.',
+      friendsLinkedNow: '🎉 You and {name} (@{username}) are now Mutual Friends! Open «👥 Friends» anytime to keep messaging.',
+      newDmToast: '💬 New message from {name}',
+      loungeWelcome: '{flag} Welcome ({nick}) to {lounge}! Please be respectful.',
+      soundOn: 'Sound effects enabled 🔊',
+      soundOff: 'Sound muted 🔇',
+      panicCleared: '🧹 Chat cleared and exited immediately.',
+      inviteTitle: '✨ Invite a friend or wait a moment',
+      inviteBody: 'As soon as anyone joins worldwide, you will be matched automatically with a chime!',
+      inviteCopyBtn: '📋 Copy Platform Link to Share',
+      inviteCopied: 'Platform link copied! Share it with friends 🚀'
+    },
+    ar: {
+      pageTitle: 'أغراب بس أحباب | Aghrab Global — دردشة عالمية وديوانية لكل دولة',
+      brandName: 'أغراب بس أحباب',
+      brandSub: 'دردشة عالمية عشوائية • ديوانية لكل دولة',
+      apkLabel: 'تطبيق APK',
+      friendsBtn: 'الأصدقاء',
+      langSwitch: 'EN',
+      onlineLabel: 'متصل الآن:',
+      heroTagline: '🌍 كل دول العالم • 🔒 بدون تسجيل إلزامي • 🎮 7 ألعاب • 🤝 توافق وإعادة تراسل',
+      yourCountry: 'دولتك (معتمدة تلقائياً من الـ IP)',
+      verifiedByIp: '🔒 موثّق بالـ IP',
+      matchScope: 'نطاق الدردشة الثنائية',
+      scopeAll: '🌍 كل دول العالم (أسرع)',
+      scopeSameFirst: '📍 دولتي أولاً ثم العالم',
+      scopeSameLocked: '🔒 دولتي فقط',
+      startRandomTitle: 'دردشة ثنائية عشوائية',
+      startRandomSub: 'تحدث مع غرباء من العالم + شطرنج وشدّة و5 ألعاب',
+      loungesTitle: 'ديوانيات دول العالم',
+      loungesSub: 'غرفة جماعية مخصصة لكل دولة في العالم',
+      inLoungesBadge: 'متواجد:',
+      legalPrefix: 'بالدخول تقرّ بأن عمرك 18 عاماً أو أكثر وتلتزم بالآداب العامة واحترام الآخرين •',
+      apkInlineLink: '📲 تحميل تطبيق الأندرويد (APK)',
+
+      searchingTitle: 'جاري البحث عن غريب...',
+      searchingSub: 'نبحث لك عن شخص متصل الآن',
+      btnKeepInTouch: '🤝 توافق للتواصل',
+      btnKeepInTouchWaiting: '⏳ بانتظار موافقة الطرف الآخر...',
+      btnKeepInTouchAccept: '🤝 قبول التوافق!',
+      btnKeepInTouchDone: '✅ أصبحتما أصدقاء!',
+      btnExit: '🧹 خروج',
+      btnReport: '🚩 إبلاغ',
+      btnNext: 'التالي ⏭️',
+      gamesLabel: '🎮 الألعاب (7):',
+      gameChess: '♟️ شطرنج',
+      gameBasra: '🃏 شدّة (باصرة)',
+      gameTtt: '❌ إكس أو',
+      gameC4: '🔴 أربعة في صف',
+      gameRps: '✊ حجر ورقة مقص',
+      gameWyr: '🎲 لو خيروك',
+      gameIce: '💡 سؤال كسر جليد',
+      typingNow: 'الطرف الآخر يكتب الآن...',
+      recordingVoice: 'جاري التسجيل الصوتي:',
+      cancel: 'إلغاء',
+      chatPlaceholder: 'اكتب رسالتك هنا...',
+      send: 'إرسال',
+
+      loungeGlobalTitle: 'الديوانية العالمية العامة',
+      loungeMembersPrefix: 'المتواجدون في هذه الديوانية:',
+      loungeMembersSuffix: '• محادثة مؤقتة بلا تخزين',
+      btnSwitchRandom: '💬 دردشة ثنائية',
+      loungePlaceholder: 'شارك رسالتك في الديوانية...',
+
+      chooseLoungeTitle: '🌍 اختر ديوانية الدولة',
+      nicknameLabel: 'اسم مستعار مؤقت (اختياري)',
+      nicknamePlaceholder: 'اتركه فارغاً لتوليد اسم تلقائي...',
+      searchCountryPlaceholder: '🔍 ابحث عن أي دولة في العالم...',
+
+      reportTitle: '🚩 الإبلاغ عن مستخدم',
+      reportDesc: 'اختر سبب البلاغ حتى تتمكن الإدارة من معالجة المشكلة بدقة. لن يتم ربطك بهذا المستخدم مجدداً.',
+      reasonProfanity: '🤬 ألفاظ غير لائقة / إساءة',
+      reasonHarassment: '🚨 تحرش أو محتوى إباحي',
+      reasonSpam: '📢 إزعاج أو سبام / روابط',
+      reasonScam: '🎭 انتحال أو احتيال',
+      reasonOther: '⚠️ مخالفة أخرى',
+      confirmReport: 'تأكيد الإبلاغ والحظر',
+
+      maintBadge: '🚧 وضع الصيانة مفعّل',
+      maintTitle: 'المنصة قيد التطوير والصيانة حالياً',
+      maintRetry: '🔄 التحقق من عودة المنصة',
+
+      authTitle: '🤝 حساب الأصدقاء المتوافقين',
+      authMatchBanner: '🎉 اتفق كلاكما على التواصل مجدداً! أنشئ حساباً سريعاً أو سجّل دخولك لحفظ الصداقة والمراسلة بأي وقت.',
+      authTabRegister: 'إنشاء حساب جديد',
+      authTabLogin: 'تسجيل الدخول',
+      usernameLabel: 'اسم المستخدم (حروف إنجليزية أو أرقام أو _)',
+      usernamePlaceholder: 'مثال: moath_99',
+      displayNameLabel: 'الاسم الظاهر لأصدقائك',
+      displayNamePlaceholder: 'كيف يظهر اسمك',
+      passwordLabel: 'كلمة المرور (6 أحرف فأكثر)',
+      passwordPlaceholder: '••••••••',
+      authSubmitRegister: 'إنشاء الحساب والربط 🤝',
+      authSubmitLogin: 'تسجيل الدخول 🔐',
+
+      friendsTitle: '👥 قائمة الأصدقاء المتوافقين',
+      friendsSubtitle: 'يظهر هنا فقط الأشخاص الذين توافق كلاكما على التواصل مجدداً معهم.',
+      friendsEmpty: 'لا يوجد أصدقاء بعد! أثناء أي دردشة ثنائية اضغط «🤝 توافق للتواصل» — وبمجرد موافقة الطرفين يمكنكما التسجيل والمراسلة هنا بأي وقت.',
+      signInToSeeFriends: 'سجّل دخولك أو أنشئ حساباً مجانياً لعرض أصدقائك المتوافقين ورسائلك الخاصة.',
+      openSignInBtn: '🔐 تسجيل الدخول / إنشاء حساب',
+      signOutBtn: 'تسجيل خروج',
+      dmSelectHint: 'اختر صديقاً من القائمة لفتح المحادثة الخاصة.',
+      dmPlaceholder: 'اكتب رسالة لصديقك...',
+      friendOnline: 'متصل الآن',
+      friendOffline: 'غير متصل',
+      removeFriendConfirm: 'هل تريد إلغاء الصداقة؟ لن يتمكن أي منكما من مراسلة الآخر بعدها.',
+
+      footerRights: '© 2026 أغراب بس أحباب — جميع الحقوق محفوظة',
+      footerDev: 'برمجة وتطوير',
+      devName: 'معاذ مبارك',
+
+      strangerFrom: 'غريب من {country}',
+      connectedSub: 'متصل الآن • محادثة فورية وآمنة',
+      matchedSys: '🎉 تم ربطك مع شخص من ({country}). ابدأ بالتحية أو الألعاب، واضغط «🤝 توافق للتواصل» إذا أردتما إضافة بعضكما!',
+      relaxedSys: '🌍 تم توسيع نطاق البحث عالمياً لربطك بشكل أسرع.',
+      searchingSys: '⏳ جاري البحث عن شريك دردشة...',
+      activeStatsSub: 'في محادثات نشطة الآن: {active} • بانتظار شريك: {waiting}',
+      partnerLeftTitle: 'غادر الطرف الآخر — انتقال تلقائي...',
+      partnerLeftSub: 'جاري البحث تلقائياً عن شريك جديد خلال لحظة',
+      partnerLeftSys: '⚠️ غادر الطرف الآخر المحادثة. جاري الانتقال تلقائياً لشخص جديد...',
+      partnerWantsConnect: '🤝 الطرف الآخر يرغب بالتواصل معك مجدداً! اضغط «🤝 قبول التوافق!» بالأعلى إذا كنت موافقاً.',
+      youRequestedConnect: '🤝 تم إرسال رغبتك بالتوافق! بانتظار موافقة الطرف الآخر...',
+      bothAgreedSignIn: '🎉 تم التوافق بينكما! سجّل دخولك أو أنشئ حساباً سريعاً الآن لحفظ الصداقة والمراسلة بأي وقت.',
+      waitingPartnerAccount: '✅ تم ربط حسابك بنجاح! بانتظار أن يُكمل الطرف الآخر تسجيله...',
+      partnerReadyWaitingYou: '🎉 أكمل الطرف الآخر تسجيل حسابه! أكمل تسجيلك الآن لتصبحا صديقين فوراً.',
+      friendsLinkedNow: '🎉 أصبحت أنت و{name} (@{username}) صديقين الآن! افتح «👥 الأصدقاء» بأي وقت لإعادة التراسل.',
+      newDmToast: '💬 رسالة خاصة جديدة من {name}',
+      loungeWelcome: '{flag} أهلاً بك ({nick}) في {lounge}! التزم بالاحترام.',
+      soundOn: 'تم تفعيل المؤثرات الصوتية 🔊',
+      soundOff: 'تم كتم الصوت 🔇',
+      panicCleared: '🧹 تم مسح المحادثة والخروج فوراً.',
+      inviteTitle: '✨ ادعُ صديقاً أو انتظر لحظات',
+      inviteBody: 'بمجرد دخول أي شخص جديد من العالم سيتم ربطك به تلقائياً مع تنبيه صوتي!',
+      inviteCopyBtn: '📋 نسخ رابط المنصة لمشاركته',
+      inviteCopied: 'تم نسخ رابط المنصة بنجاح! شاركه مع أصدقائك 🚀'
+    }
+  };
+
+  let currentLang = 'en';
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'ar' || saved === 'en') {
+      currentLang = saved;
+    }
+  } catch {
+    currentLang = 'en';
+  }
+
+  const listeners = [];
+
+  function t(key, vars = {}) {
+    const table = DICT[currentLang] || DICT.en;
+    let str = table[key] !== undefined ? table[key] : DICT.en[key] || key;
+    for (const [k, v] of Object.entries(vars)) {
+      str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+    }
+    return str;
+  }
+
+  function countryName(country) {
+    if (!country) return currentLang === 'ar' ? 'جميع دول العالم' : 'Worldwide';
+    if (currentLang === 'en') return country.nameEn || country.name || country.code;
+    return country.nameAr || country.name || country.code;
+  }
+
+  function loungeLabel(country) {
+    if (!country || country.code === 'ALL') {
+      return t('loungeGlobalTitle');
+    }
+    return currentLang === 'en'
+      ? `${countryName(country)} Lounge`
+      : `ديوانية ${countryName(country)}`;
+  }
+
+  function applyDomTranslations() {
+    document.documentElement.lang = currentLang;
+    document.documentElement.dir = currentLang === 'ar' ? 'rtl' : 'ltr';
+    document.title = t('pageTitle');
+
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const k = el.getAttribute('data-i18n');
+      if (k) el.textContent = t(k);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-placeholder');
+      if (k) el.placeholder = t(k);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-title');
+      if (k) el.title = t(k);
+    });
+  }
+
+  function setLang(lang) {
+    const next = lang === 'ar' ? 'ar' : 'en';
+    currentLang = next;
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // ignore storage restrictions
+    }
+    applyDomTranslations();
+    listeners.forEach((fn) => {
+      try {
+        fn(next);
+      } catch {
+        // ignore
+      }
+    });
+  }
+
+  window.I18n = {
+    getLang: () => currentLang,
+    isArabic: () => currentLang === 'ar',
+    setLang,
+    toggle: () => setLang(currentLang === 'en' ? 'ar' : 'en'),
+    t,
+    countryName,
+    loungeLabel,
+    applyDomTranslations,
+    onChange: (fn) => listeners.push(fn)
+  };
+})();

@@ -51,18 +51,89 @@ function hashClientIp(rawIp) {
     .slice(0, 24);
 }
 
+// ذاكرة مؤقتة لربط بصمة الـ IP بالدولة (بدون تخزين الـ IP الخام أبداً)
+const ipCountryCache = new Map(); // ipHash -> { country, expiresAt }
+const IP_GEO_TTL_MS = 24 * 60 * 60 * 1000;
+
+function isPrivateOrLoopbackIp(ip) {
+  const s = String(ip || '').trim();
+  if (!s || s === 'unknown' || s === '::1' || s === '127.0.0.1') return true;
+  if (s.startsWith('10.') || s.startsWith('192.168.') || s.startsWith('127.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(s)) return true;
+  if (s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80')) return true;
+  return false;
+}
+
 /**
- * تحديد دولة المستخدم تلقائياً من ترويسة Cloudflare المجانية (CF-IPCountry)
- * بدون الحاجة لأي خدمة خارجية مدفوعة أو تخزين IP
+ * تحديد دولة المستخدم تلقائياً من ترويسات البروكسي/Cloudflare (CF-IPCountry وغيرها)
+ * بدون السماح للمستخدم بتزوير الدولة يدوياً
  */
 function detectCountryFromHeaders(headers = {}) {
-  const cfCountry = headers['cf-ipcountry'];
-  if (typeof cfCountry === 'string' && cfCountry.length === 2) {
-    const upper = cfCountry.toUpperCase();
-    const matched = config.ARAB_COUNTRIES.find((c) => c.code === upper);
-    if (matched) return matched;
+  const raw =
+    headers['cf-ipcountry'] ||
+    headers['x-country-code'] ||
+    headers['x-geo-country'] ||
+    headers['x-vercel-ip-country'] ||
+    headers['cloudfront-viewer-country'] ||
+    headers['fly-client-country'];
+
+  if (typeof raw === 'string' && raw.trim().length === 2) {
+    const upper = raw.trim().toUpperCase();
+    if (upper !== 'XX' && upper !== 'T1') {
+      const matched = config.WORLD_COUNTRIES.find((c) => c.code === upper);
+      if (matched) return matched;
+    }
   }
-  return config.ARAB_COUNTRIES[0]; // الوطن العربي
+  return config.WORLD_COUNTRIES[0]; // Worldwide (Global)
+}
+
+/**
+ * تحديد الدولة من الـ IP الحقيقي (ترويسات الحافة أولاً ثم استعلام GeoIP مجاني مخبّأ ببصمة ipHash)
+ */
+async function resolveCountryFromIp(rawIp, headers = {}) {
+  const fromHeader = detectCountryFromHeaders(headers);
+  if (fromHeader && fromHeader.code !== 'ALL') {
+    return fromHeader;
+  }
+
+  if (isPrivateOrLoopbackIp(rawIp)) {
+    return config.WORLD_COUNTRIES[0];
+  }
+
+  const ipHash = hashClientIp(rawIp);
+  const cached = ipCountryCache.get(ipHash);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.country;
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch(`https://ipwho.is/${encodeURIComponent(rawIp)}?fields=success,country_code`, {
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && data.success && typeof data.country_code === 'string') {
+        const matched = config.WORLD_COUNTRIES.find(
+          (c) => c.code === data.country_code.trim().toUpperCase()
+        );
+        if (matched) {
+          ipCountryCache.set(ipHash, { country: matched, expiresAt: Date.now() + IP_GEO_TTL_MS });
+          if (ipCountryCache.size > 5000) {
+            const firstKey = ipCountryCache.keys().next().value;
+            ipCountryCache.delete(firstKey);
+          }
+          return matched;
+        }
+      }
+    }
+  } catch {
+    // في حال تعذر الاستعلام السريع نعود للافتراضي بدون تعطيل المستخدم
+  }
+
+  return config.WORLD_COUNTRIES[0];
 }
 
 /**
@@ -107,6 +178,7 @@ module.exports = {
   extractClientIp,
   hashClientIp,
   detectCountryFromHeaders,
+  resolveCountryFromIp,
   generateEphemeralSessionId,
   verifyTurnstileToken
 };

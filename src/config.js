@@ -35,34 +35,16 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-const ARAB_COUNTRIES = [
-  { code: 'ALL', name: 'الوطن العربي', flag: '🌍' },
-  { code: 'JO', name: 'الأردن', flag: '🇯🇴' },
-  { code: 'SA', name: 'السعودية', flag: '🇸🇦' },
-  { code: 'EG', name: 'مصر', flag: '🇪🇬' },
-  { code: 'PS', name: 'فلسطين', flag: '🇵🇸' },
-  { code: 'SY', name: 'سوريا', flag: '🇸🇾' },
-  { code: 'LB', name: 'لبنان', flag: '🇱🇧' },
-  { code: 'IQ', name: 'العراق', flag: '🇮🇶' },
-  { code: 'AE', name: 'الإمارات', flag: '🇦🇪' },
-  { code: 'KW', name: 'الكويت', flag: '🇰🇼' },
-  { code: 'QA', name: 'قطر', flag: '🇶🇦' },
-  { code: 'BH', name: 'البحرين', flag: '🇧🇭' },
-  { code: 'OM', name: 'عُمان', flag: '🇴🇲' },
-  { code: 'YE', name: 'اليمن', flag: '🇾🇪' },
-  { code: 'MA', name: 'المغرب', flag: '🇲🇦' },
-  { code: 'DZ', name: 'الجزائر', flag: '🇩🇿' },
-  { code: 'TN', name: 'تونس', flag: '🇹🇳' },
-  { code: 'LY', name: 'ليبيا', flag: '🇱🇾' },
-  { code: 'SD', name: 'السودان', flag: '🇸🇩' },
-  { code: 'MR', name: 'موريتانيا', flag: '🇲🇷' },
-  { code: 'SO', name: 'الصومال', flag: '🇸🇴' },
-  { code: 'DJ', name: 'جيبوتي', flag: '🇩🇯' },
-  { code: 'KM', name: 'جزر القمر', flag: '🇰🇲' }
-];
+const { WORLD_COUNTRIES } = require('./countries');
 
-const COUNTRY_BY_CODE = new Map(ARAB_COUNTRIES.map((c) => [c.code, c]));
-const COUNTRY_BY_NAME = new Map(ARAB_COUNTRIES.map((c) => [c.name, c]));
+const ARAB_COUNTRIES = WORLD_COUNTRIES;
+
+const COUNTRY_BY_CODE = new Map(WORLD_COUNTRIES.map((c) => [c.code, c]));
+const COUNTRY_BY_NAME = new Map();
+for (const c of WORLD_COUNTRIES) {
+  COUNTRY_BY_NAME.set(c.name, c);
+  if (c.nameEn) COUNTRY_BY_NAME.set(c.nameEn.toLowerCase(), c);
+}
 
 const CHAT_MODES = {
   general: { id: 'general', label: 'دردشة عامة', icon: '💬' },
@@ -77,6 +59,7 @@ function sanitizeCountry(input) {
   return (
     COUNTRY_BY_CODE.get(trimmed.toUpperCase()) ||
     COUNTRY_BY_NAME.get(trimmed) ||
+    COUNTRY_BY_NAME.get(trimmed.toLowerCase()) ||
     COUNTRY_BY_CODE.get('ALL')
   );
 }
@@ -149,6 +132,7 @@ module.exports = {
     reportBanDurationMs: 15 * 60 * 1000 // 15 دقيقة حظر مؤقت في الذاكرة فقط
   },
   MATCH_RELAX_DELAY_MS: 4000,
+  WORLD_COUNTRIES,
   ARAB_COUNTRIES,
   CHAT_MODES,
   sanitizeCountry,

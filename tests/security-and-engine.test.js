@@ -309,11 +309,36 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '4.6',
-        appLatestVersionCode: 8,
+        appLatestVersion: '5.0',
+        appLatestVersionCode: 9,
         appForceUpdate: false
       })
     });
+
+    // v5.0: Auth registration enforces IP-detected country (GB) and ignores spoofed client country (US)
+    const uniqueUser = `global_${Date.now().toString(36)}`;
+    const regRes = await fetch(`http://127.0.0.1:${port}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'cf-ipcountry': 'GB' },
+      body: JSON.stringify({
+        username: uniqueUser,
+        displayName: 'Alex Global',
+        password: 'StrongPassword123',
+        countryCode: 'US'
+      })
+    });
+    assert.equal(regRes.status, 201);
+    const regBody = await regRes.json();
+    assert.equal(regBody.ok, true);
+    assert.equal(regBody.user.countryCode, 'GB');
+    const userCookie = regRes.headers.get('set-cookie').split(';')[0];
+
+    const meRes = await fetch(`http://127.0.0.1:${port}/api/auth/me`, {
+      headers: { cookie: userCookie }
+    });
+    assert.equal(meRes.status, 200);
+    const meBody = await meRes.json();
+    assert.equal(meBody.user.username, uniqueUser);
   } finally {
     await instance.close();
   }
@@ -422,5 +447,64 @@ test('RateLimiter liveActiveCountForIp mode prevents connection counter leaks', 
     assert.equal(rl.registerConnection('ipLive', 3).allowed, false);
   } finally {
     rl.destroy();
+  }
+});
+
+test('Global IP country detection & Mutual Consent Accounts/Friends DM flow work securely', () => {
+  // Worldwide IP header detection
+  const us = detectCountryFromHeaders({ 'cf-ipcountry': 'US' });
+  assert.equal(us.code, 'US');
+  assert.equal(us.nameEn, 'United States');
+  const de = detectCountryFromHeaders({ 'x-country-code': 'DE' });
+  assert.equal(de.code, 'DE');
+  assert.equal(de.nameEn, 'Germany');
+
+  const { AccountsStore } = require('../src/accounts/store');
+  const store = new AccountsStore();
+  // Use fresh in-memory maps so test does not collide with local disk data
+  store.usersById.clear();
+  store.userIdByUsername.clear();
+  store.threads.clear();
+
+  try {
+    const a = store.register({ username: 'alice_01', displayName: 'Alice', password: 'secret123', countryCode: 'US' });
+    assert.equal(a.ok, true);
+    const dup = store.register({ username: 'ALICE_01', displayName: 'Dup', password: 'secret123', countryCode: 'US' });
+    assert.equal(dup.ok, false);
+    const b = store.register({ username: 'omar_jo', displayName: 'Omar', password: 'secret456', countryCode: 'JO' });
+    assert.equal(b.ok, true);
+
+    assert.equal(store.login({ username: 'alice_01', password: 'wrong' }).ok, false);
+    assert.equal(store.login({ username: 'alice_01', password: 'secret123' }).ok, true);
+
+    // Non-friends cannot DM each other
+    assert.equal(store.sendDirectMessage(a.user.id, b.user.id, 'hi').ok, false);
+
+    // 2-way mutual consent handshake required
+    const step1 = store.requestMutualConsent('room_99', 'sockA', 'sockB');
+    assert.equal(step1.status, 'waiting_partner');
+    const step2 = store.requestMutualConsent('room_99', 'sockB', 'sockA');
+    assert.equal(step2.status, 'agreed');
+    assert.ok(step2.connectionToken);
+
+    const att1 = store.attachAccountToConnection(step2.connectionToken, 'sockA', a.user.id);
+    assert.equal(att1.status, 'waiting_partner_account');
+    const att2 = store.attachAccountToConnection(step2.connectionToken, 'sockB', b.user.id);
+    assert.equal(att2.status, 'friends_linked');
+
+    // Now mutual friends CAN message each other and unread counts update
+    const dm = store.sendDirectMessage(a.user.id, b.user.id, 'Nice meeting you!');
+    assert.equal(dm.ok, true);
+    assert.equal(store.getTotalUnread(b.user.id), 1);
+    const msgs = store.getThreadMessages(b.user.id, a.user.id);
+    assert.equal(msgs.length, 1);
+    assert.equal(store.getTotalUnread(b.user.id), 0);
+
+    // Unfriend cuts off DM immediately
+    store.removeFriend(a.user.id, b.user.id);
+    assert.equal(store.sendDirectMessage(a.user.id, b.user.id, 'after unfriend').ok, false);
+  } finally {
+    clearInterval(store.cleanupTimer);
+    if (store.saveTimer) clearTimeout(store.saveTimer);
   }
 });

@@ -41,11 +41,14 @@
     inChatView: false,
     inPublicRoom: false,
     currentDiwaniyaCode: 'ALL',
+    detectedCountry: { code: 'ALL', name: 'جميع دول العالم', nameAr: 'جميع دول العالم', nameEn: 'Worldwide (Global)', flag: '🌍' },
+    lastPartnerCountry: null,
     myPublicSessionId: null,
     publicRoomEnabled: true,
     mediaSharingEnabled: true,
     countries: [],
     diwaniyaCounts: {},
+    diwaniyaSearchQuery: '',
     turnstileSiteKey: null,
     turnstileToken: null,
     turnstileVerified: true,
@@ -59,25 +62,38 @@
     autoNextTimer: null
   };
 
+  function t(key, vars) {
+    return window.I18n ? window.I18n.t(key, vars) : key;
+  }
+
   function formatLocalTime(sentAt) {
     const dt = sentAt ? new Date(sentAt) : new Date();
-    return dt.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const locale = window.I18n && window.I18n.isArabic() ? 'ar-EG' : 'en-US';
+    return dt.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   }
 
   function diwaniyaLabel(country) {
-    if (!country || country.code === 'ALL') return 'الديوانية العربية العامة';
-    return `ديوانية ${country.name}`;
+    if (window.I18n) return window.I18n.loungeLabel(country);
+    if (!country || country.code === 'ALL') return 'Global World Lounge';
+    return `${country.nameEn || country.name} Lounge`;
+  }
+
+  function countryDisplayName(country) {
+    if (window.I18n) return window.I18n.countryName(country);
+    return (country && (country.nameEn || country.name)) || 'Worldwide';
   }
 
   const dom = {
     brandHomeBtn: document.getElementById('brandHomeBtn'),
+    langToggleBtn: document.getElementById('langToggleBtn'),
     onlineCount: document.getElementById('onlineCount'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIcon: document.getElementById('soundIcon'),
 
     landingView: document.getElementById('landingView'),
     chatView: document.getElementById('chatView'),
-    countrySelect: document.getElementById('countrySelect'),
+    detectedCountryFlag: document.getElementById('detectedCountryFlag'),
+    detectedCountryName: document.getElementById('detectedCountryName'),
     matchScopeSelect: document.getElementById('matchScopeSelect'),
     turnstileContainer: document.getElementById('turnstileContainer'),
     startChatBtn: document.getElementById('startChatBtn'),
@@ -86,6 +102,7 @@
     openDiwaniyaModalBtn: document.getElementById('openDiwaniyaModalBtn'),
     diwaniyaModal: document.getElementById('diwaniyaModal'),
     closeDiwaniyaModalBtn: document.getElementById('closeDiwaniyaModalBtn'),
+    diwaniyaSearchInput: document.getElementById('diwaniyaSearchInput'),
     diwaniyaCountryGrid: document.getElementById('diwaniyaCountryGrid'),
     publicNicknameInput: document.getElementById('publicNicknameInput'),
 
@@ -251,11 +268,28 @@
     scrollToBottom();
   }
 
+  const friendsCtrl = window.createFriendsController
+    ? window.createFriendsController({
+        getSocket: () => socket,
+        getCountryCode: () => (state.detectedCountry && state.detectedCountry.code) || 'ALL',
+        showToast,
+        addSystemMessage,
+        formatLocalTime
+      })
+    : null;
+
+  function renderDetectedCountryBadge() {
+    const c = state.detectedCountry || { flag: '🌍', nameEn: 'Worldwide (Global)', nameAr: 'جميع دول العالم' };
+    if (dom.detectedCountryFlag) dom.detectedCountryFlag.textContent = c.flag || '🌍';
+    if (dom.detectedCountryName) dom.detectedCountryName.textContent = countryDisplayName(c);
+  }
+
   function setChatActive(active) {
     state.isConnectedToPartner = active;
     dom.messageInput.disabled = !active;
     dom.sendBtn.disabled = !active;
     dom.reportBtn.disabled = !active;
+    if (friendsCtrl) friendsCtrl.updateKeepInTouchButton(active);
 
     const mediaEnabled = active && state.mediaSharingEnabled;
     if (dom.chatEmojiBtn) dom.chatEmojiBtn.disabled = !active;
@@ -286,6 +320,7 @@
     }
     clearMessagesFromDOM();
     if (dom.publicMessagesContainer) dom.publicMessagesContainer.replaceChildren();
+    if (friendsCtrl) friendsCtrl.resetRoomMutualState(false);
     setChatActive(false);
     dom.chatView.classList.add('hidden');
     dom.publicRoomView.classList.add('hidden');
@@ -310,10 +345,21 @@
     });
     dom.diwaniyaSwitchSelect.value = state.countries.some((c) => c.code === prevSwitch) ? prevSwitch : 'ALL';
 
-    // تعبئة شبكة اختيار ديوانية الدولة داخل النافذة المنبثقة
+    // تعبئة شبكة اختيار ديوانية الدولة داخل النافذة المنبثقة (مع بحث فوري لكل دول العالم)
     if (dom.diwaniyaCountryGrid) {
       dom.diwaniyaCountryGrid.replaceChildren();
-      state.countries.forEach((c) => {
+      const q = (state.diwaniyaSearchQuery || '').trim().toLowerCase();
+      const filtered = q
+        ? state.countries.filter((c) => {
+            return (
+              String(c.nameEn || '').toLowerCase().includes(q) ||
+              String(c.nameAr || c.name || '').toLowerCase().includes(q) ||
+              String(c.code || '').toLowerCase().includes(q)
+            );
+          })
+        : state.countries;
+
+      filtered.forEach((c) => {
         const cnt = state.diwaniyaCounts[c.code] || 0;
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -321,7 +367,10 @@
         btn.dataset.diwaniya = c.code;
 
         const nameSpan = document.createElement('span');
-        nameSpan.textContent = `${c.flag} ${c.code === 'ALL' ? 'العامة' : c.name}`;
+        const shortName = c.code === 'ALL'
+          ? (window.I18n && window.I18n.isArabic() ? 'العالمية العامة' : 'Global Lounge')
+          : countryDisplayName(c);
+        nameSpan.textContent = `${c.flag} ${shortName}`;
 
         const cntPill = document.createElement('span');
         cntPill.className = `diwaniya-cnt-pill${cnt > 0 ? ' has-users' : ''}`;
@@ -411,17 +460,16 @@
       return;
     }
 
-    const targetCode = roomCountryCode || dom.countrySelect.value || 'ALL';
+    const targetCode = roomCountryCode || (state.detectedCountry && state.detectedCountry.code) || 'ALL';
     socket.emit(
       'join_public_room',
       {
-        country: dom.countrySelect.value,
         roomCountry: targetCode,
         nickname: dom.publicNicknameInput ? dom.publicNicknameInput.value : ''
       },
       (res) => {
         if (!res || !res.ok) {
-          showToast((res && res.error) || 'تعذر دخول الديوانية.');
+          showToast((res && res.error) || 'Could not join lounge.');
           return;
         }
         state.myPublicSessionId = res.mySessionId;
@@ -440,7 +488,11 @@
         dom.diwaniyaSwitchSelect.value = state.currentDiwaniyaCode;
 
         addPublicSystemMessage(
-          `${(res.roomCountry && res.roomCountry.flag) || '🌐'} أهلاً بك (${res.nickname}) في ${diwaniyaLabel(res.roomCountry)}! التزم بالاحترام.`,
+          t('loungeWelcome', {
+            flag: (res.roomCountry && res.roomCountry.flag) || '🌍',
+            nick: res.nickname,
+            lounge: diwaniyaLabel(res.roomCountry)
+          }),
           'success'
         );
         (res.history || []).forEach((m) => appendPublicMessage(m));
@@ -486,6 +538,8 @@
       reconnectionAttempts: 10,
       auth: { token: clientToken }
     });
+
+    if (friendsCtrl) friendsCtrl.wireSocketEvents(socket);
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {
@@ -533,7 +587,10 @@
       }
 
       if (state.inChatView && !state.isConnectedToPartner && dom.partnerAvatar.textContent === '🔍') {
-        dom.partnerSub.textContent = `في محادثات نشطة الآن: ${state.liveStats.activeRooms * 2} • بانتظار شريك: ${state.liveStats.waiting}`;
+        dom.partnerSub.textContent = t('activeStatsSub', {
+          active: state.liveStats.activeRooms * 2,
+          waiting: state.liveStats.waiting
+        });
       }
     });
 
@@ -597,11 +654,15 @@
     socket.on('waiting', () => {
       clearTimeout(state.waitingHintTimer);
       clearMessagesFromDOM();
+      if (friendsCtrl) friendsCtrl.resetRoomMutualState(false);
       setChatActive(false);
       dom.partnerAvatar.textContent = '🔍';
-      dom.partnerTitle.textContent = 'جاري البحث عن غريب...';
-      dom.partnerSub.textContent = `في محادثات نشطة الآن: ${state.liveStats.activeRooms * 2} • بانتظار شريك: ${state.liveStats.waiting}`;
-      addSystemMessage('⏳ جاري البحث عن شريك دردشة...');
+      dom.partnerTitle.textContent = t('searchingTitle');
+      dom.partnerSub.textContent = t('activeStatsSub', {
+        active: state.liveStats.activeRooms * 2,
+        waiting: state.liveStats.waiting
+      });
+      addSystemMessage(t('searchingSys'));
 
       state.waitingHintTimer = setTimeout(() => {
         if (state.isConnectedToPartner || !state.inChatView) return;
@@ -609,18 +670,18 @@
         card.className = 'game-card';
         const title = document.createElement('div');
         title.className = 'game-card-title';
-        title.textContent = '✨ ادعُ صديقاً أو انتظر لحظات';
+        title.textContent = t('inviteTitle');
         const body = document.createElement('div');
         body.className = 'game-card-body';
-        body.textContent = 'بمجرد دخول أي شخص جديد سيتم ربطك به تلقائياً مع تنبيه صوتي!';
+        body.textContent = t('inviteBody');
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'invite-copy-btn';
-        copyBtn.textContent = '📋 نسخ رابط المنصة لمشاركته';
+        copyBtn.textContent = t('inviteCopyBtn');
         copyBtn.addEventListener('click', async () => {
           try {
             await navigator.clipboard.writeText(window.location.origin);
-            showToast('تم نسخ رابط المنصة بنجاح! شاركه مع أصدقائك 🚀');
+            showToast(t('inviteCopied'));
           } catch {
             showToast(window.location.origin);
           }
@@ -637,16 +698,18 @@
       clearTimeout(state.waitingHintTimer);
       clearTimeout(state.autoNextTimer);
       clearMessagesFromDOM();
+      state.lastPartnerCountry = partnerCountry || null;
+      if (friendsCtrl) friendsCtrl.resetRoomMutualState(true);
       setChatActive(true);
 
       dom.partnerAvatar.textContent = (partnerCountry && partnerCountry.flag) || '🌍';
-      const countryName = (partnerCountry && partnerCountry.name) || 'الوطن العربي';
-      dom.partnerTitle.textContent = `غريب من ${countryName}`;
-      dom.partnerSub.textContent = 'متصل الآن • المحادثة لحظية وبلا تخزين';
+      const countryName = countryDisplayName(partnerCountry);
+      dom.partnerTitle.textContent = t('strangerFrom', { country: countryName });
+      dom.partnerSub.textContent = t('connectedSub');
 
-      addSystemMessage(`🎉 تم ربطك مع شخص من (${countryName}). ابدأ بالتحية أو جرّب إحدى الألعاب بالأعلى!`, 'success');
+      addSystemMessage(t('matchedSys', { country: countryName }), 'success');
       if (wasRelaxed) {
-        addSystemMessage('🌐 تم توسيع نطاق البحث تلقائياً لربطك بشكل أسرع.');
+        addSystemMessage(t('relaxedSys'));
       }
       if (window.ChatAudio) window.ChatAudio.playMatch();
     });
@@ -671,12 +734,13 @@
       }
     });
 
-    socket.on('partner_disconnected', ({ reason } = {}) => {
+    socket.on('partner_disconnected', () => {
+      if (friendsCtrl) friendsCtrl.resetRoomMutualState(false);
       setChatActive(false);
       dom.partnerAvatar.textContent = '🔄';
-      dom.partnerTitle.textContent = 'غادر الطرف الآخر — انتقال تلقائي...';
-      dom.partnerSub.textContent = 'جاري البحث تلقائياً عن شريك جديد خلال لحظة';
-      addSystemMessage(`⚠️ ${reason || 'غادر الطرف الآخر المحادثة.'} جاري الانتقال تلقائياً لشخص جديد...`, 'warn');
+      dom.partnerTitle.textContent = t('partnerLeftTitle');
+      dom.partnerSub.textContent = t('partnerLeftSub');
+      addSystemMessage(t('partnerLeftSys'), 'warn');
 
       clearTimeout(state.autoNextTimer);
       state.autoNextTimer = setTimeout(() => {
@@ -733,16 +797,9 @@
 
       if (Array.isArray(cfg.countries)) {
         state.countries = cfg.countries;
-        dom.countrySelect.replaceChildren();
-        cfg.countries.forEach((c) => {
-          const opt = document.createElement('option');
-          opt.value = c.code;
-          opt.textContent = `${c.flag} ${c.name}`;
-          dom.countrySelect.appendChild(opt);
-        });
-        const detectedCode = (cfg.detectedCountry && cfg.detectedCountry.code) || 'ALL';
-        dom.countrySelect.value = detectedCode;
-        state.currentDiwaniyaCode = detectedCode;
+        state.detectedCountry = cfg.detectedCountry || cfg.countries[0];
+        renderDetectedCountryBadge();
+        state.currentDiwaniyaCode = (state.detectedCountry && state.detectedCountry.code) || 'ALL';
         state.diwaniyaCounts = cfg.diwaniyaCounts || {};
         populateDiwaniyaSelects();
       }
@@ -780,7 +837,36 @@
     }
   }
 
-  // --- ربط أحداث الواجهة ---
+  // --- ربط أحداث الواجهة واللغة ---
+  if (window.I18n) {
+    window.I18n.applyDomTranslations();
+    window.I18n.onChange(() => {
+      renderDetectedCountryBadge();
+      populateDiwaniyaSelects();
+      if (state.inChatView && state.isConnectedToPartner && state.lastPartnerCountry) {
+        dom.partnerTitle.textContent = t('strangerFrom', { country: countryDisplayName(state.lastPartnerCountry) });
+        dom.partnerSub.textContent = t('connectedSub');
+      }
+      if (state.inPublicRoom) {
+        const cur = state.countries.find((c) => c.code === state.currentDiwaniyaCode);
+        if (cur) dom.publicRoomTitle.textContent = diwaniyaLabel(cur);
+      }
+    });
+  }
+
+  if (dom.langToggleBtn && window.I18n) {
+    dom.langToggleBtn.addEventListener('click', () => {
+      window.I18n.toggle();
+    });
+  }
+
+  if (dom.diwaniyaSearchInput) {
+    dom.diwaniyaSearchInput.addEventListener('input', () => {
+      state.diwaniyaSearchQuery = dom.diwaniyaSearchInput.value;
+      populateDiwaniyaSelects();
+    });
+  }
+
   function updateSoundButton() {
     const isOn = window.ChatAudio && window.ChatAudio.isEnabled();
     dom.soundIcon.textContent = isOn ? '🔊' : '🔇';
@@ -792,7 +878,7 @@
     if (window.ChatAudio) {
       const nowOn = window.ChatAudio.toggle();
       updateSoundButton();
-      showToast(nowOn ? 'تم تفعيل المؤثرات الصوتية 🔊' : 'تم كتم الصوت 🔇');
+      showToast(nowOn ? t('soundOn') : t('soundOff'));
     }
   });
 
@@ -841,7 +927,6 @@
     setChatActive(false);
 
     socket.emit('start_search', {
-      country: dom.countrySelect.value,
       matchScope,
       lockCountry,
       mode: 'general',

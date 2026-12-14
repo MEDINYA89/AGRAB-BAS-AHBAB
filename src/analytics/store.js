@@ -56,11 +56,11 @@ class AnalyticsStore {
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
-      appLatestVersion: '4.6',
-      appLatestVersionCode: 8,
+      appLatestVersion: '5.0',
+      appLatestVersionCode: 9,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'تحديث v4.6: شهادة توقيع دائمة لتثبيت التحديثات المستقبلية مباشرة بدون حذف التطبيق.',
+      appUpdateMessage: 'Aghrab Global v5.0: English + Arabic worldwide support, IP-verified countries, and Mutual Consent Friends & Private Re-Messaging!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
