@@ -1,4 +1,4 @@
-/* Jawaker-Style Bilingual Card Arena UI (Latsh • Pinakol • Basra) — Aghrab Global | Moath Mubarak */
+/* Bilingual Shadda Card Table UI (Latsh • Pinakol • Basra) — Aghrab Global | Moath Mubarak */
 (function () {
   'use strict';
 

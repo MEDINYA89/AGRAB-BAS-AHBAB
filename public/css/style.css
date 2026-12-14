@@ -2660,7 +2660,7 @@ html[dir="ltr"] .report-reason-btn {
   white-space: nowrap;
 }
 
-/* ================= v5.5: Jawaker-Style Card Arena + Footer Email & Visits ================= */
+/* ================= v5.5: Shadda Card Table + Footer Email & Visits ================= */
 .tri-cta-grid {
   grid-template-columns: repeat(3, 1fr);
 }
@@ -2742,8 +2742,8 @@ html[dir="ltr"] .report-reason-btn {
   gap: 6px;
 }
 
-/* Lush Emerald Felt Table (Jawaker Style) */
-.jawaker-felt {
+/* Lush Emerald Shadda Felt Table */
+.shadda-felt {
   position: relative;
   min-height: 410px;
   padding: 16px 14px;

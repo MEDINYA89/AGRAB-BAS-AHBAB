@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=5.5" />
+  <link rel="stylesheet" href="/css/style.css?v=5.6" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -104,8 +104,8 @@
         <button id="openCardLobbyBtn" type="button" class="action-tile tile-cards">
           <span class="tile-badge"><span data-i18n="cardArenaBadge">Tables:</span> <b id="landingCardTablesCount">0</b></span>
           <span class="tile-icon">🃏</span>
-          <strong class="tile-title" data-i18n="cardArenaTitle">Card Arena (Shadda)</strong>
-          <span class="tile-sub" data-i18n="cardArenaSub">Latsh • Pinakol (Hand) • Basra — Jawaker Style</span>
+          <strong class="tile-title" data-i18n="cardArenaTitle">Shadda</strong>
+          <span class="tile-sub" data-i18n="cardArenaSub">Latsh • Pinakol (Hand) • Basra — Play with strangers &amp; friends</span>
         </button>
 
         <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
@@ -264,8 +264,8 @@
         </form>
       </div>
     </section>
-    <!-- 4. Jawaker-Style Card Arena Table View (Latsh / Pinakol / Basra) -->
-    <section id="cardArenaView" class="card-arena-shell glass hidden" aria-label="Card Arena">
+    <!-- 4. Shadda Card Table View (Latsh / Pinakol / Basra) -->
+    <section id="cardArenaView" class="card-arena-shell glass hidden" aria-label="Shadda">
       <div class="card-arena-topbar">
         <div class="card-arena-meta">
           <strong id="cardArenaGameTitle">♠️ Latsh / Tarneeb</strong>
@@ -279,8 +279,8 @@
         </div>
       </div>
 
-      <!-- Emerald Jawaker Felt Table -->
-      <div class="jawaker-felt">
+      <!-- Emerald Shadda Felt Table -->
+      <div class="shadda-felt">
         <div id="cardArenaWaitingBox" class="card-waiting-box">
           <div class="card-waiting-spinner">🃏</div>
           <p id="cardArenaWaitingText" data-i18n="cardSearching">🔍 Searching for a Card Arena opponent...</p>
@@ -343,7 +343,7 @@
   <div id="cardLobbyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cardLobbyTitle">
     <div class="modal-card modal-diwaniya glass">
       <div class="modal-header">
-        <h3 id="cardLobbyTitle" data-i18n="cardLobbyTitle">🃏 Card Arena — Choose Your Game</h3>
+        <h3 id="cardLobbyTitle" data-i18n="cardLobbyTitle">🃏 Shadda — Choose Your Game</h3>
         <button id="closeCardLobbyBtn" type="button" class="modal-close" aria-label="Close">✕</button>
       </div>
       <p class="modal-desc" data-i18n="cardLobbySub">Play live with strangers worldwide, or click Keep in Touch to play again anytime!</p>
@@ -566,12 +566,12 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=5.5"></script>
+  <script src="/js/i18n.js?v=5.6"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
   <script src="/js/mediaTools.js?v=5.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
-  <script src="/js/cardArenaUI.js?v=5.5"></script>
+  <script src="/js/cardArenaUI.js?v=5.6"></script>
   <script src="/js/app.js?v=5.5"></script>
 </body>
 </html>

@@ -509,7 +509,7 @@ test('Global IP country detection & Mutual Consent Accounts/Friends DM flow work
   }
 });
 
-test('Jawaker Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules cleanly', () => {
+test('Shadda Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules cleanly', () => {
   const { createLatshGame, chooseLatshTrump, playLatshCard } = require('../src/games/latshEngine');
   const { isValidMeld, createPinakolGame, drawPinakolCard, discardPinakolCard } = require('../src/games/pinakolEngine');
   const { CardArenaManager } = require('../src/games/cardArena');

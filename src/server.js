@@ -1122,7 +1122,7 @@ function createAppServer() {
     });
 
     // =========================================================================
-    // ساحة الشدّة العالمية بأسلوب جواكر (Latsh / Pinakol / Basra + تحدّي الأصدقاء)
+    // ساحة الشدّة العالمية (Latsh / Pinakol / Basra + تحدّي الأصدقاء)
     // =========================================================================
     function emitCardTableState(table, eventName = 'card_table_update') {
       const sock1 = io.sockets.sockets.get(table.p1.socketId);

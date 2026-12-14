@@ -60,7 +60,7 @@ class AnalyticsStore {
       appLatestVersionCode: 10,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v5.5: Jawaker-Style Card Arena (Latsh • Pinakol • Basra) in English & Arabic + Friend Card Challenges!',
+      appUpdateMessage: 'Aghrab Global v5.5: Shadda Card Games (Latsh • Pinakol • Basra) in English & Arabic + Friend Challenges!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;

@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * محرك لعبة «لطش / حكم ثنائي» (Jawaker-style Tarneeb / Latsh 2-Player) — موثّق بالكامل في الخادم
+ * محرك لعبة «لطش / حكم ثنائي» (Shadda Tarneeb / Latsh 2-Player) — موثّق بالكامل في الخادم
  * جميع الحقوق محفوظة © 2026 Aghrab Global — برمجة وتطوير معاذ مبارك
  *
  * القواعد:
