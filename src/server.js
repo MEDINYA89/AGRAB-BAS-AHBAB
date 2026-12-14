@@ -587,7 +587,7 @@ function createAppServer() {
   // غرف الشدّة المحفوظة للمستخدمين المسجّلين (العودة واللعب مع نفس الأصدقاء)
   app.get('/api/card-rooms/mine', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const user = getAuthenticatedUserFromReq(req);
+    const user = accounts.getUserFromRequest(req);
     if (!user) {
       return res.json({ ok: true, authenticated: false, rooms: [] });
     }
@@ -599,7 +599,7 @@ function createAppServer() {
   });
 
   app.post('/api/card-rooms/leave', (req, res) => {
-    const user = getAuthenticatedUserFromReq(req);
+    const user = accounts.getUserFromRequest(req);
     if (!user) {
       return res.status(401).json({ ok: false, errorEn: 'Sign in required.', errorAr: 'يرجى تسجيل الدخول.' });
     }

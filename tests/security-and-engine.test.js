@@ -346,6 +346,20 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.equal(meRes.status, 200);
     const meBody = await meRes.json();
     assert.equal(meBody.user.username, uniqueUser);
+
+    // v6.5: /api/card-rooms/mine returns HTTP 200 for both guests and signed-in users
+    const guestRoomsRes = await fetch(`http://127.0.0.1:${port}/api/card-rooms/mine`);
+    assert.equal(guestRoomsRes.status, 200);
+    const guestRoomsBody = await guestRoomsRes.json();
+    assert.equal(guestRoomsBody.authenticated, false);
+
+    const userRoomsRes = await fetch(`http://127.0.0.1:${port}/api/card-rooms/mine`, {
+      headers: { cookie: userCookie }
+    });
+    assert.equal(userRoomsRes.status, 200);
+    const userRoomsBody = await userRoomsRes.json();
+    assert.equal(userRoomsBody.authenticated, true);
+    assert.ok(Array.isArray(userRoomsBody.rooms));
   } finally {
     await instance.close();
   }
@@ -619,16 +633,17 @@ test('AccountsStore saves, scores, lists, and backs up persistent Shadda rooms f
     assert.equal(u1.ok, true);
     assert.equal(u2.ok, true);
 
+    const uniqueCode = `S${suffix.slice(-5).toUpperCase()}`;
     const saved = store.saveOrUpdateCardRoom({
-      roomCode: 'SHD999',
+      roomCode: uniqueCode,
       gameType: 'latsh',
       maxPlayers: 4,
       ownerUserId: u1.user.id,
       memberIds: [u1.user.id, u2.user.id]
     });
-    assert.ok(saved && saved.roomCode === 'SHD999');
+    assert.ok(saved && saved.roomCode === uniqueCode);
 
-    store.recordSavedRoomRound('SHD999', [u1.user.id]);
+    store.recordSavedRoomRound(uniqueCode, [u1.user.id]);
     const list1 = store.getSavedRoomsForUser(u1.user.id, new Set([u1.user.id, u2.user.id]));
     const list2 = store.getSavedRoomsForUser(u2.user.id, new Set([u1.user.id]));
     assert.equal(list1.length, 1);
@@ -637,7 +652,7 @@ test('AccountsStore saves, scores, lists, and backs up persistent Shadda rooms f
     assert.equal(list1[0].members.length, 2);
 
     const backup = store.exportBackup();
-    assert.ok(Array.isArray(backup.savedCardRooms) && backup.savedCardRooms.some((r) => r.roomCode === 'SHD999'));
+    assert.ok(Array.isArray(backup.savedCardRooms) && backup.savedCardRooms.some((r) => r.roomCode === uniqueCode));
   } finally {
     store.destroy();
   }
