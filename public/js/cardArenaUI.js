@@ -414,6 +414,41 @@
       dom.cardArenaView.classList.remove('hidden');
     }
 
+    function copyTextUniversal(text) {
+      if (!text) return Promise.resolve(false);
+      if (window.AghrabNative && typeof window.AghrabNative.copyToClipboard === 'function') {
+        try {
+          window.AghrabNative.copyToClipboard(text);
+          return Promise.resolve(true);
+        } catch {
+          // fallback below
+        }
+      }
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => legacyCopy(text));
+      }
+      return Promise.resolve(legacyCopy(text));
+    }
+
+    function legacyCopy(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, text.length);
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return Boolean(ok);
+      } catch {
+        return false;
+      }
+    }
+
     function joinRandomQueue(gameType) {
       const socket = getSocket();
       if (!socket) {
@@ -426,12 +461,20 @@
         ? `🔍 جاري البحث عن ${maxPlayers} لاعبين في ${gameDisplayName(gameType, maxPlayers)}...`
         : `🔍 Searching for ${maxPlayers} players in ${gameDisplayName(gameType, maxPlayers)}...`;
 
-      socket.emit('card_join_queue', { gameType, maxPlayers }, (res) => {
-        if (res && !res.ok) {
-          showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr);
-          leaveArenaToHome();
-        }
-      });
+      const emitJoin = () => {
+        if (!state.inArena) return;
+        socket.emit('card_join_queue', { gameType, maxPlayers }, (res) => {
+          if (res && !res.ok) {
+            showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr);
+            leaveArenaToHome();
+          }
+        });
+      };
+      if (socket.connected) emitJoin();
+      else {
+        socket.connect();
+        socket.once('connect', emitJoin);
+      }
     }
 
     function createPrivateInviteRoom(gameType) {
@@ -442,15 +485,33 @@
       }
       const maxPlayers = gameType === 'basra' ? 2 : state.selectedMaxPlayers;
       prepareArenaShell(gameType, maxPlayers);
+      dom.cardArenaWaitingText.textContent = isAr()
+        ? '🔗 جاري إنشاء رابط الدعوة الخاص بالطاولة...'
+        : '🔗 Creating your private table invite link...';
 
-      socket.emit('card_create_private_table', { gameType, maxPlayers }, (res) => {
-        if (!res || !res.ok) {
-          showToast(isAr() ? (res && res.errorAr) || 'تعذر إنشاء الطاولة.' : (res && res.errorEn) || 'Could not create table.');
-          leaveArenaToHome();
-          return;
-        }
-        if (res.table) renderWaitingRoom(res.table);
-      });
+      const emitCreate = () => {
+        if (!state.inArena) return;
+        socket.emit('card_create_private_table', { gameType, maxPlayers }, async (res) => {
+          if (!res || !res.ok) {
+            showToast(isAr() ? (res && res.errorAr) || 'تعذر إنشاء الطاولة.' : (res && res.errorEn) || 'Could not create table.');
+            leaveArenaToHome();
+            return;
+          }
+          if (res.table) {
+            renderWaitingRoom(res.table);
+            if (res.table.inviteCode) {
+              const shareUrl = `${window.location.origin}/?shadda=${encodeURIComponent(res.table.inviteCode)}`;
+              const copied = await copyTextUniversal(shareUrl);
+              if (copied) showToast(t('inviteLinkCopied'), 4000);
+            }
+          }
+        });
+      };
+      if (socket.connected) emitCreate();
+      else {
+        socket.connect();
+        socket.once('connect', emitCreate);
+      }
     }
 
     function joinPrivateByCode(code) {
@@ -629,12 +690,14 @@
     if (dom.copyCardInviteLinkBtn && dom.cardInviteLinkInput) {
       dom.copyCardInviteLinkBtn.addEventListener('click', async () => {
         const url = dom.cardInviteLinkInput.value;
-        try {
-          await navigator.clipboard.writeText(url);
+        if (!url) return;
+        const ok = await copyTextUniversal(url);
+        if (ok) {
           showToast(t('inviteLinkCopied'), 4000);
-        } catch {
+        } else {
+          dom.cardInviteLinkInput.focus();
           dom.cardInviteLinkInput.select();
-          showToast(url, 4000);
+          showToast(url, 5000);
         }
       });
     }
@@ -642,7 +705,16 @@
     if (dom.shareCardInviteLinkBtn && dom.cardInviteLinkInput) {
       dom.shareCardInviteLinkBtn.addEventListener('click', async () => {
         const url = dom.cardInviteLinkInput.value;
-        const shareTitle = isAr() ? 'انضم لطاولة الشدّة معي!' : 'Join my Shadda card table!';
+        if (!url) return;
+        const shareTitle = isAr() ? '🃏 انضم لطاولة الشدّة معي الآن!' : '🃏 Join my Shadda card table now!';
+        if (window.AghrabNative && typeof window.AghrabNative.shareLink === 'function') {
+          try {
+            window.AghrabNative.shareLink(shareTitle, url);
+            return;
+          } catch {
+            // fallback below
+          }
+        }
         if (navigator.share) {
           try {
             await navigator.share({ title: shareTitle, text: shareTitle, url });
@@ -651,12 +723,8 @@
             // fallback to copy
           }
         }
-        try {
-          await navigator.clipboard.writeText(url);
-          showToast(t('inviteLinkCopied'), 4000);
-        } catch {
-          showToast(url, 4000);
-        }
+        const ok = await copyTextUniversal(url);
+        showToast(ok ? t('inviteLinkCopied') : url, 4500);
       });
     }
 

@@ -62,11 +62,11 @@ class AnalyticsStore {
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
       baseVisitsOffset: Math.max(0, Number(process.env.BASE_VISITS_OFFSET) || 180030),
-      appLatestVersion: '6.2',
-      appLatestVersionCode: 14,
+      appLatestVersion: '6.4',
+      appLatestVersionCode: 15,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v6.2: Live P2P Random Video Chat + 18+ Child Safety Gate + Instant Platform Ban + Mobile Video UI + Camera Permissions!',
+      appUpdateMessage: 'Aghrab Global v6.4: Native Android Share/Copy for Shadda Invite Links + Live Video Chat + 18+ Safety & Report Evidence!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;

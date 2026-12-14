@@ -223,8 +223,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '6.2',
-      latestVersionCode: Number(s.appLatestVersionCode) || 14,
+      latestVersion: s.appLatestVersion || '6.4',
+      latestVersionCode: Number(s.appLatestVersionCode) || 15,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'New update available for Aghrab Global.',
@@ -1328,6 +1328,7 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
 
       const gameType = String(payload.gameType || 'latsh').toLowerCase();
       const maxPlayers = Number(payload.maxPlayers) === 4 ? 4 : 2;
@@ -1366,6 +1367,7 @@ function createAppServer() {
       disconnectFromCurrentRoom(socket, true);
       leavePublicRoom(socket);
       leaveCardTableCleanly(socket, true);
+      leaveVideoRoomCleanly(socket, true, null, true);
 
       const gameType = String(payload.gameType || 'latsh').toLowerCase();
       const maxPlayers = Number(payload.maxPlayers) === 4 ? 4 : 2;

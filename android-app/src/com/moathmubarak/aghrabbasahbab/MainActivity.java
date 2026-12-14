@@ -3,6 +3,9 @@ package com.moathmubarak.aghrabbasahbab;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -73,8 +76,8 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private long lastBackPressMs = 0L;
     private long lastStatusCheckMs = 0L;
-    private int currentVersionCode = 14;
-    private String currentVersionName = "6.2";
+    private int currentVersionCode = 15;
+    private String currentVersionName = "6.4";
     private String pendingUpdateUrl = "https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk";
     private boolean updateDismissedThisSession = false;
 
@@ -429,6 +432,35 @@ public class MainActivity extends Activity {
                 applyNativeAppUpdate(obj);
             } catch (Exception ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public void copyToClipboard(String text) {
+            if (text == null || text.isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText("AghrabInvite", text));
+                    }
+                } catch (Exception ignored) {
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void shareLink(String title, String url) {
+            if (url == null || url.isEmpty()) return;
+            runOnUiThread(() -> {
+                try {
+                    Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                    sendIntent.setType("text/plain");
+                    String body = (title != null && !title.isEmpty()) ? (title + "\n" + url) : url;
+                    sendIntent.putExtra(Intent.EXTRA_TEXT, body);
+                    startActivity(Intent.createChooser(sendIntent, "مشاركة رابط الدعوة"));
+                } catch (Exception ignored) {
+                }
+            });
         }
     }
 
