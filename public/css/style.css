@@ -1338,7 +1338,7 @@ select {
 .tile-badge {
   position: absolute;
   top: 10px;
-  left: 10px;
+  inset-inline-end: 10px;
   padding: 2px 9px;
   border-radius: 999px;
   background: rgba(9, 13, 24, 0.45);
@@ -2052,7 +2052,7 @@ select {
   }
   .tile-badge {
     top: 7px;
-    left: 7px;
+    inset-inline-end: 7px;
     font-size: 0.64rem;
     padding: 2px 7px;
   }
@@ -3317,9 +3317,10 @@ html[dir="ltr"] .report-reason-btn {
 
 .video-workspace {
   display: grid;
-  grid-template-columns: 1.55fr 1fr;
-  min-height: 490px;
-  max-height: 76dvh;
+  grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+  height: clamp(460px, 72dvh, 660px);
+  min-height: 0;
+  overflow: hidden;
 }
 .video-stage {
   position: relative;
@@ -3328,9 +3329,13 @@ html[dir="ltr"] .report-reason-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 360px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 .remote-video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -3383,17 +3388,21 @@ html[dir="ltr"] .report-reason-btn {
 .video-controls-dock {
   position: absolute;
   bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 12px;
+  right: 12px;
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   gap: 6px;
   padding: 6px 10px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
   border-radius: 999px;
-  background: rgba(9, 13, 24, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 13, 24, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(10px);
 }
 .vid-ctrl-btn {
@@ -3407,6 +3416,7 @@ html[dir="ltr"] .report-reason-btn {
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .vid-ctrl-btn:hover { background: rgba(255, 255, 255, 0.18); }
 .vid-ctrl-btn.is-off {
@@ -3420,10 +3430,13 @@ html[dir="ltr"] .report-reason-btn {
   flex-direction: column;
   background: rgba(9, 13, 24, 0.92);
   border-inline-start: 1px solid rgba(255, 255, 255, 0.08);
+  height: 100%;
   min-height: 0;
+  overflow: hidden;
 }
 .video-chat-log {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 12px;
   display: flex;
@@ -3435,6 +3448,11 @@ html[dir="ltr"] .report-reason-btn {
   gap: 6px;
   padding: 8px 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+.video-chat-form .chat-input {
+  min-width: 0;
+  flex: 1;
 }
 
 @media (max-width: 780px) {
@@ -3470,8 +3488,10 @@ html[dir="ltr"] .report-reason-btn {
   }
   .video-workspace {
     grid-template-columns: 1fr;
+    height: auto;
     min-height: 0;
     max-height: none;
+    overflow: visible;
   }
   .video-stage {
     min-height: 300px;
