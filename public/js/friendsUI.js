@@ -49,6 +49,8 @@
       dmHeader: document.getElementById('dmHeader'),
       dmPeerName: document.getElementById('dmPeerName'),
       dmPeerStatus: document.getElementById('dmPeerStatus'),
+      dmCardGameSelect: document.getElementById('dmCardGameSelect'),
+      dmInviteCardBtn: document.getElementById('dmInviteCardBtn'),
       dmRemoveFriendBtn: document.getElementById('dmRemoveFriendBtn'),
       dmEmptyHint: document.getElementById('dmEmptyHint'),
       dmMessagesArea: document.getElementById('dmMessagesArea'),
@@ -477,6 +479,23 @@
             appendDmBubble(res.message);
           } else {
             showToast(pickErr(res, 'Could not send message.'));
+          }
+        });
+      });
+    }
+
+    if (dom.dmInviteCardBtn) {
+      dom.dmInviteCardBtn.addEventListener('click', () => {
+        const socket = getSocket();
+        if (!socket || !state.activeFriendId) return;
+        const gameType = (dom.dmCardGameSelect && dom.dmCardGameSelect.value) || 'latsh';
+        const friend = state.friends.find((f) => f.id === state.activeFriendId);
+        socket.emit('card_friend_invite', { toUserId: state.activeFriendId, gameType }, (res) => {
+          if (res && res.ok) {
+            showToast(t('cardInviteSent', { name: (friend && friend.displayName) || 'Friend' }), 4500);
+            dom.friendsModal.classList.add('hidden');
+          } else {
+            showToast(pickErr(res, 'Could not send card invite.'));
           }
         });
       });

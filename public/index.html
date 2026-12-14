@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=5.0" />
+  <link rel="stylesheet" href="/css/style.css?v=5.5" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -94,11 +94,18 @@
 
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <div class="dual-cta-grid">
+      <div class="dual-cta-grid tri-cta-grid">
         <button id="startChatBtn" type="button" class="action-tile tile-random">
           <span class="tile-icon">💬</span>
           <strong class="tile-title" data-i18n="startRandomTitle">1-on-1 Random Chat</strong>
           <span class="tile-sub" data-i18n="startRandomSub">Meet strangers worldwide + Chess, Cards &amp; 5 games</span>
+        </button>
+
+        <button id="openCardLobbyBtn" type="button" class="action-tile tile-cards">
+          <span class="tile-badge"><span data-i18n="cardArenaBadge">Tables:</span> <b id="landingCardTablesCount">0</b></span>
+          <span class="tile-icon">🃏</span>
+          <strong class="tile-title" data-i18n="cardArenaTitle">Card Arena (Shadda)</strong>
+          <span class="tile-sub" data-i18n="cardArenaSub">Latsh • Pinakol (Hand) • Basra — Jawaker Style</span>
         </button>
 
         <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
@@ -257,7 +264,117 @@
         </form>
       </div>
     </section>
+    <!-- 4. Jawaker-Style Card Arena Table View (Latsh / Pinakol / Basra) -->
+    <section id="cardArenaView" class="card-arena-shell glass hidden" aria-label="Card Arena">
+      <div class="card-arena-topbar">
+        <div class="card-arena-meta">
+          <strong id="cardArenaGameTitle">♠️ Latsh / Tarneeb</strong>
+          <span id="cardArenaOpponentLabel" class="card-opp-label">🔍 Searching...</span>
+        </div>
+        <div class="card-arena-score-pill" id="cardArenaScorePill">0 — 0</div>
+        <div class="card-arena-actions">
+          <button id="cardKeepInTouchBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="btnKeepInTouch">🤝 Keep in Touch</button>
+          <button id="cardRematchBtn" type="button" class="ctrl-btn ctrl-warn hidden" data-i18n="cardRematch">🔄 Next Round</button>
+          <button id="cardLeaveBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="cardLeaveTable">🚪 Leave</button>
+        </div>
+      </div>
+
+      <!-- Emerald Jawaker Felt Table -->
+      <div class="jawaker-felt">
+        <div id="cardArenaWaitingBox" class="card-waiting-box">
+          <div class="card-waiting-spinner">🃏</div>
+          <p id="cardArenaWaitingText" data-i18n="cardSearching">🔍 Searching for a Card Arena opponent...</p>
+        </div>
+
+        <div id="cardTableBoard" class="card-table-board hidden">
+          <!-- Opponent hand backs -->
+          <div class="felt-opp-zone">
+            <span id="cardOppInfoBadge" class="felt-player-tag">Opponent</span>
+            <div id="cardOppBacks" class="felt-opp-backs"></div>
+          </div>
+
+          <!-- Center Table Area (Trump picker / Trick / Pinakol piles & Melds / Basra Table) -->
+          <div class="felt-center-zone">
+            <div id="cardStatusStrip" class="felt-status-strip"></div>
+            <div id="cardTrumpPicker" class="trump-picker hidden">
+              <span data-i18n="cardChooseTrump">Pick the Trump Suit (حكم):</span>
+              <div class="trump-suit-btns">
+                <button type="button" class="trump-btn" data-suit="♠">♠</button>
+                <button type="button" class="trump-btn is-red" data-suit="♥">♥</button>
+                <button type="button" class="trump-btn is-red" data-suit="♦">♦</button>
+                <button type="button" class="trump-btn" data-suit="♣">♣</button>
+              </div>
+            </div>
+            <div id="cardCenterCards" class="felt-center-cards"></div>
+            <div id="cardMeldsTray" class="felt-melds-tray hidden"></div>
+            <div id="cardPinakolControls" class="pinakol-controls hidden">
+              <button id="cardDrawDeckBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="cardDrawDeck">🂠 Draw Deck</button>
+              <button id="cardTakeDiscardBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="cardTakeDiscard">📥 Take Table</button>
+              <button id="cardMeldBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="cardMeldBtn">⬇️ Meld Selected</button>
+              <button id="cardDiscardBtn" type="button" class="ctrl-btn ctrl-danger" disabled data-i18n="cardDiscardBtn">📤 Discard Selected</button>
+            </div>
+          </div>
+
+          <!-- Your Hand -->
+          <div class="felt-my-zone">
+            <div id="cardMyHand" class="felt-my-hand"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact In-Table Chat + Quick Reactions -->
+      <div class="card-mini-chat">
+        <div id="cardMiniChatLog" class="card-mini-chat-log"></div>
+        <form id="cardMiniChatForm" class="card-mini-chat-form">
+          <div class="card-quick-reacts">
+            <button type="button" class="react-chip" data-react="👏">👏</button>
+            <button type="button" class="react-chip" data-react="🔥">🔥</button>
+            <button type="button" class="react-chip" data-react="😅">😅</button>
+            <button type="button" class="react-chip" data-react="🤝">🤝</button>
+          </div>
+          <input id="cardMiniChatInput" type="text" maxlength="160" autocomplete="off" data-i18n-placeholder="cardChatPlaceholder" placeholder="Quick table chat..." class="chat-input" />
+          <button type="submit" class="btn-send" data-i18n="send">Send</button>
+        </form>
+      </div>
+    </section>
   </main>
+
+  <!-- Card Arena Game Selector Modal -->
+  <div id="cardLobbyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cardLobbyTitle">
+    <div class="modal-card modal-diwaniya glass">
+      <div class="modal-header">
+        <h3 id="cardLobbyTitle" data-i18n="cardLobbyTitle">🃏 Card Arena — Choose Your Game</h3>
+        <button id="closeCardLobbyBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc" data-i18n="cardLobbySub">Play live with strangers worldwide, or click Keep in Touch to play again anytime!</p>
+      <div class="card-lobby-grid">
+        <button type="button" class="card-game-tile tile-latsh" data-card-game="latsh">
+          <span class="cg-ico">♠️</span>
+          <strong data-i18n="latshTitle">♠️ Latsh / Tarneeb (2P)</strong>
+          <span class="cg-desc" data-i18n="latshDesc">52 cards • Pick Trump suit • Follow-suit rules • 13 tricks per round</span>
+        </button>
+        <button type="button" class="card-game-tile tile-pinakol" data-card-game="pinakol">
+          <span class="cg-ico">♦️</span>
+          <strong data-i18n="pinakolTitle">♦️ Pinakol / Hand Rummy (2P)</strong>
+          <span class="cg-desc" data-i18n="pinakolDesc">54 cards + 2 Jokers • Draw, Meld Sets &amp; Runs, Close your hand to win</span>
+        </button>
+        <button type="button" class="card-game-tile tile-basra" data-card-game="basra">
+          <span class="cg-ico">🃏</span>
+          <strong data-i18n="basraArenaTitle">🃏 Classic Basra (2P)</strong>
+          <span class="cg-desc" data-i18n="basraArenaDesc">52 cards • Sum capture + J &amp; 7♦ Sweep • Basra +10 bonus</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Friend Card Invite Banner -->
+  <div id="cardInviteBanner" class="card-invite-banner hidden" role="alert">
+    <span id="cardInviteText"></span>
+    <div class="card-invite-actions">
+      <button id="cardInviteAcceptBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="cardInviteAccept">✅ Accept &amp; Play</button>
+      <button id="cardInviteDeclineBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="cardInviteDecline">✕</button>
+    </div>
+  </div>
 
   <!-- World Country Lounges Modal -->
   <div id="diwaniyaModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="diwaniyaModalTitle">
@@ -367,7 +484,15 @@
               <strong id="dmPeerName"></strong>
               <span id="dmPeerStatus" class="dm-peer-status"></span>
             </div>
-            <button id="dmRemoveFriendBtn" type="button" class="ctrl-btn ctrl-danger" title="Remove Friend">🗑️</button>
+            <div class="dm-header-btns">
+              <select id="dmCardGameSelect" class="diwaniya-switch-select" aria-label="Select Card Game">
+                <option value="latsh">♠️ Latsh / لطش</option>
+                <option value="pinakol">♦️ Pinakol / بناكل</option>
+                <option value="basra">🃏 Basra / باصرة</option>
+              </select>
+              <button id="dmInviteCardBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="cardInviteFriendBtn">🃏 Play Cards</button>
+              <button id="dmRemoveFriendBtn" type="button" class="ctrl-btn ctrl-danger" title="Remove Friend">🗑️</button>
+            </div>
           </div>
           <div id="dmEmptyHint" class="dm-empty-hint" data-i18n="dmSelectHint">
             Select a friend to open your private chat.
@@ -388,6 +513,16 @@
       <span data-i18n="footerRights">© 2026 Aghrab Global (Strangers &amp; Friends) — All Rights Reserved</span>
       <span class="footer-sep" aria-hidden="true">•</span>
       <span class="dev-credit"><span data-i18n="footerDev">Developed by</span> <strong class="dev-name" data-i18n="devName">Moath Mubarak</strong></span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="footer-contact">
+        ✉️ <span data-i18n="footerContactLabel">Contact:</span>
+        <a href="mailto:moath89.mm@gmail.com" class="footer-contact-link">moath89.mm@gmail.com</a>
+      </span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="footer-visits-pill">
+        👁️ <span data-i18n="footerVisitsLabel">Total Visitors:</span>
+        <strong id="totalVisitsCount">…</strong>
+      </span>
     </div>
   </footer>
 
@@ -431,11 +566,12 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=5.0"></script>
-  <script src="/js/audio.js?v=5.0"></script>
-  <script src="/js/gamesUI.js?v=5.0"></script>
-  <script src="/js/mediaTools.js?v=5.0"></script>
-  <script src="/js/friendsUI.js?v=5.0"></script>
-  <script src="/js/app.js?v=5.0"></script>
+  <script src="/js/i18n.js?v=5.5"></script>
+  <script src="/js/audio.js?v=5.5"></script>
+  <script src="/js/gamesUI.js?v=5.5"></script>
+  <script src="/js/mediaTools.js?v=5.5"></script>
+  <script src="/js/friendsUI.js?v=5.5"></script>
+  <script src="/js/cardArenaUI.js?v=5.5"></script>
+  <script src="/js/app.js?v=5.5"></script>
 </body>
 </html>

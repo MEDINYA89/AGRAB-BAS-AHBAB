@@ -309,8 +309,8 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
         maintenanceMode: false,
-        appLatestVersion: '5.0',
-        appLatestVersionCode: 9,
+        appLatestVersion: '5.5',
+        appLatestVersionCode: 10,
         appForceUpdate: false
       })
     });
@@ -507,4 +507,50 @@ test('Global IP country detection & Mutual Consent Accounts/Friends DM flow work
     clearInterval(store.cleanupTimer);
     if (store.saveTimer) clearTimeout(store.saveTimer);
   }
+});
+
+test('Jawaker Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules cleanly', () => {
+  const { createLatshGame, chooseLatshTrump, playLatshCard } = require('../src/games/latshEngine');
+  const { isValidMeld, createPinakolGame, drawPinakolCard, discardPinakolCard } = require('../src/games/pinakolEngine');
+  const { CardArenaManager } = require('../src/games/cardArena');
+
+  // 1. Latsh: trump choice + follow-suit + trick play
+  const lg = createLatshGame('s1', 's2');
+  assert.equal(lg.hands.p1.length, 13);
+  assert.equal(lg.hands.p2.length, 13);
+  assert.equal(chooseLatshTrump(lg, 's1', '♠').ok, true);
+  assert.equal(lg.trumpSuit, '♠');
+  assert.equal(playLatshCard(lg, 's1', lg.hands.p1[0].id).ok, true);
+
+  // 2. Pinakol: sets, runs with Jokers, draw + discard cycle
+  assert.equal(
+    isValidMeld([
+      { rank: '7', suit: '♠', val: 7, isJoker: false },
+      { rank: '7', suit: '♥', val: 7, isJoker: false },
+      { rank: '7', suit: '♦', val: 7, isJoker: false }
+    ]).valid,
+    true
+  );
+  assert.equal(
+    isValidMeld([
+      { rank: 'Q', suit: '♥', val: 12, isJoker: false },
+      { rank: 'K', suit: '♥', val: 13, isJoker: false },
+      { rank: '🃏', suit: '★', val: 0, isJoker: true }
+    ]).valid,
+    true
+  );
+  const pg = createPinakolGame('s1', 's2');
+  assert.equal(pg.hands.p1.length, 10);
+  assert.equal(drawPinakolCard(pg, 's1', 'stock').ok, true);
+  assert.equal(pg.hands.p1.length, 11);
+  assert.equal(discardPinakolCard(pg, 's1', pg.hands.p1[0].id).ok, true);
+  assert.equal(pg.turn, 'p2');
+
+  // 3. CardArenaManager matchmaking + rematch
+  const arena = new CardArenaManager();
+  const q1 = arena.enqueueOrMatch('latsh', { socketId: 'a1', ipHash: 'h1', displayName: 'A', country: { code: 'JO', flag: '🇯🇴' } });
+  assert.equal(q1.matched, false);
+  const q2 = arena.enqueueOrMatch('latsh', { socketId: 'a2', ipHash: 'h2', displayName: 'B', country: { code: 'US', flag: '🇺🇸' } });
+  assert.equal(q2.matched, true);
+  assert.equal(arena.getQueueCounts().activeTables, 1);
 });

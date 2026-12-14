@@ -56,11 +56,11 @@ class AnalyticsStore {
       maintenanceMode: false,
       maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
       customBannedWords: [],
-      appLatestVersion: '5.0',
-      appLatestVersionCode: 9,
+      appLatestVersion: '5.5',
+      appLatestVersionCode: 10,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v5.0: English + Arabic worldwide support, IP-verified countries, and Mutual Consent Friends & Private Re-Messaging!',
+      appUpdateMessage: 'Aghrab Global v5.5: Jawaker-Style Card Arena (Latsh • Pinakol • Basra) in English & Arabic + Friend Card Challenges!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
@@ -271,6 +271,14 @@ class AnalyticsStore {
     }
     this.saveNow();
     return this.settings;
+  }
+
+  getTotalVisitsSinceLaunch() {
+    let sum = 0;
+    for (const d of Object.values(this.days)) {
+      sum += Number(d && d.visits) || 0;
+    }
+    return sum;
   }
 
   /**

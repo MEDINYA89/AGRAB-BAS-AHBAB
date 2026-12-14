@@ -87,6 +87,7 @@
     brandHomeBtn: document.getElementById('brandHomeBtn'),
     langToggleBtn: document.getElementById('langToggleBtn'),
     onlineCount: document.getElementById('onlineCount'),
+    totalVisitsCount: document.getElementById('totalVisitsCount'),
     soundToggleBtn: document.getElementById('soundToggleBtn'),
     soundIcon: document.getElementById('soundIcon'),
 
@@ -278,6 +279,25 @@
       })
     : null;
 
+  const cardArenaCtrl = window.createCardArenaController
+    ? window.createCardArenaController({
+        getSocket: () => socket,
+        showToast,
+        onEnterArena: () => {
+          clearTimeout(state.autoNextTimer);
+          clearTimeout(state.waitingHintTimer);
+          dom.landingView.classList.add('hidden');
+          dom.chatView.classList.add('hidden');
+          dom.publicRoomView.classList.add('hidden');
+          state.inChatView = false;
+          state.inPublicRoom = false;
+        },
+        onExitArena: () => {
+          dom.landingView.classList.remove('hidden');
+        }
+      })
+    : null;
+
   function renderDetectedCountryBadge() {
     const c = state.detectedCountry || { flag: '🌍', nameEn: 'Worldwide (Global)', nameAr: 'جميع دول العالم' };
     if (dom.detectedCountryFlag) dom.detectedCountryFlag.textContent = c.flag || '🌍';
@@ -317,6 +337,9 @@
     }
     if (state.inPublicRoom && socket) {
       socket.emit('leave_public_room');
+    }
+    if (cardArenaCtrl && cardArenaCtrl.isInArena()) {
+      cardArenaCtrl.leaveArenaToHome(false);
     }
     clearMessagesFromDOM();
     if (dom.publicMessagesContainer) dom.publicMessagesContainer.replaceChildren();
@@ -540,6 +563,7 @@
     });
 
     if (friendsCtrl) friendsCtrl.wireSocketEvents(socket);
+    if (cardArenaCtrl) cardArenaCtrl.wireSocketEvents(socket);
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {
@@ -570,10 +594,16 @@
       showToast(msg || 'تعذر الاتصال بالخادم حالياً.');
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, totalVisits }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
+      }
+      if (typeof totalVisits === 'number' && dom.totalVisitsCount) {
+        dom.totalVisitsCount.textContent = totalVisits.toLocaleString();
+      }
+      if (cardArenaCtrl && cardArenaCounts) {
+        cardArenaCtrl.updateArenaCounts(cardArenaCounts);
       }
       if (typeof waiting === 'number') state.liveStats.waiting = waiting;
       if (typeof activeRooms === 'number') state.liveStats.activeRooms = activeRooms;
@@ -818,6 +848,12 @@
       }
       if (typeof cfg.publicRoomCount === 'number') {
         dom.landingPublicCount.textContent = String(cfg.publicRoomCount);
+      }
+      if (typeof cfg.totalVisits === 'number' && dom.totalVisitsCount) {
+        dom.totalVisitsCount.textContent = cfg.totalVisits.toLocaleString();
+      }
+      if (cardArenaCtrl && cfg.cardArenaCounts) {
+        cardArenaCtrl.updateArenaCounts(cfg.cardArenaCounts);
       }
 
       applyMaintenanceState(Boolean(cfg.maintenanceMode), cfg.maintenanceMessage);
