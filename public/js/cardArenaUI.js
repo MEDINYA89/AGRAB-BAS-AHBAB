@@ -17,6 +17,7 @@
       selectedPinakolIds: new Set(),
       mutualStatus: 'idle',
       pendingInvite: null,
+      activeInviteCode: null,
       urlInviteHandled: false
     };
 
@@ -176,6 +177,7 @@
       }
 
       if (w.inviteCode && dom.cardInviteLinkBox && dom.cardInviteLinkInput) {
+        state.activeInviteCode = w.inviteCode;
         const shareUrl = `${window.location.origin}/?shadda=${encodeURIComponent(w.inviteCode)}`;
         dom.cardInviteLinkInput.value = shareUrl;
         dom.cardInviteLinkBox.classList.remove('hidden');
@@ -238,18 +240,47 @@
         });
       }
 
-      // Status strip & Rematch button
+      // Status strip (واضح جداً: يذكر صراحةً من عليه الدور بالرمي أو السحب!) & Rematch button
       const eventText = isAr() ? g.lastEventAr : g.lastEventEn;
+      const activeOther = (g.otherSeats || []).find((s) => s.isTurn);
+      const otherTurnName = activeOther
+        ? `${(activeOther.country && activeOther.country.flag) || '🌍'} ${activeOther.displayName}`
+        : isAr()
+          ? 'الخصم'
+          : 'Opponent';
+
       let turnPrefix = '';
       if (g.phase === 'round_over') {
         turnPrefix = g.roundWinner === 'you' ? t('cardYouWonRound') : g.roundWinner === 'draw' ? t('cardDrawRound') : t('cardOppWonRound');
       } else if (data.gameType === 'latsh' && g.phase === 'choose_trump') {
-        turnPrefix = g.isYourTrumpChoice ? t('cardChooseTrump') : t('cardWaitTrump');
+        turnPrefix = g.isYourTrumpChoice
+          ? (isAr() ? '🟢 دورك! اختر نوع الحكم (Trump) الآن' : '🟢 Your Turn! Pick the Trump suit now')
+          : (isAr() ? `⏳ دور ${otherTurnName} لاختيار الحكم...` : `⏳ Waiting for ${otherTurnName} to pick Trump...`);
+      } else if (data.gameType === 'pinakol') {
+        if (g.isYourTurn) {
+          turnPrefix = g.canDraw
+            ? (isAr() ? '🟢 دورك! الخطوة 1: اسحب ورقة من الكومة أو الأرض 🂠' : '🟢 Your Turn! Step 1: Draw from Deck or Discard 🂠')
+            : (isAr() ? '🟢 دورك! الخطوة 2: نزّل تشكيلة أو اختر ورقة للرمي 📤' : '🟢 Your Turn! Step 2: Meld or Discard 1 card 📤');
+        } else {
+          turnPrefix = isAr() ? `⏳ دور ${otherTurnName} الآن...` : `⏳ ${otherTurnName}'s turn...`;
+        }
       } else {
-        turnPrefix = g.isYourTurn ? t('cardYourTurn') : t('cardOppTurn');
+        if (g.isYourTurn) {
+          turnPrefix = isAr() ? '🟢 دورك الآن — اضغط على ورقة لرميها!' : '🟢 Your Turn — Tap a card to play!';
+        } else {
+          turnPrefix = activeOther && activeOther.isTeammate
+            ? (isAr() ? `🤝 دور شريكك ${otherTurnName} بالرمي الآن...` : `🤝 Your partner ${otherTurnName}'s turn...`)
+            : (isAr() ? `⏳ دور ${otherTurnName} بالرمي الآن...` : `⏳ ${otherTurnName}'s turn to play...`);
+        }
       }
       const trumpTag = g.trumpSuit ? ` • ${t('cardTrumpBadge')} ${g.trumpSuit}` : '';
       dom.cardStatusStrip.textContent = `${turnPrefix}${trumpTag}${eventText ? ` — ${eventText}` : ''}`;
+      const isMyActionNow = g.phase !== 'round_over' && (Boolean(g.isYourTurn) || Boolean(g.isYourTrumpChoice));
+      dom.cardStatusStrip.classList.toggle('is-my-turn', isMyActionNow);
+      dom.cardStatusStrip.classList.toggle('is-opp-turn', g.phase !== 'round_over' && !isMyActionNow);
+      if (dom.cardMyHand) {
+        dom.cardMyHand.classList.toggle('is-my-turn', Boolean(g.isYourTurn) && g.phase !== 'round_over');
+      }
 
       const roundEnded = g.phase === 'round_over';
       dom.cardRematchBtn.classList.toggle('hidden', !roundEnded);
@@ -553,6 +584,7 @@
       state.inArena = false;
       state.tableData = null;
       state.waitingData = null;
+      state.activeInviteCode = null;
       state.selectedPinakolIds.clear();
       state.mutualStatus = 'idle';
       dom.cardArenaView.classList.add('hidden');
@@ -562,7 +594,14 @@
     function wireSocketEvents(socket) {
       socket.on('connect', () => {
         checkUrlInviteOnConnect();
+        // إذا كان المضيف أو اللاعب ينتظر داخل طاولة رابط دعوة وانقطع اتصاله لحظياً (مثلاً ذهب لواتساب)، يُعاد ربطه تلقائياً!
+        if (state.inArena && state.activeInviteCode && !state.tableData) {
+          joinPrivateByCode(state.activeInviteCode);
+        }
       });
+      if (socket.connected) {
+        checkUrlInviteOnConnect();
+      }
 
       socket.on('card_table_waiting', (waitingPayload) => {
         if (!state.inArena) {

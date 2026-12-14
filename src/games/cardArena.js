@@ -116,6 +116,7 @@ class CardArenaManager {
       status: players.length >= cap ? 'playing' : 'waiting',
       game: null,
       rematchVotes: new Set(),
+      emptySince: null,
       createdAt: Date.now()
     };
 
@@ -154,10 +155,22 @@ class CardArenaManager {
     return { ok: true, table };
   }
 
+  pruneExpiredEmptyPrivateTables() {
+    const now = Date.now();
+    const TTL_MS = 10 * 60 * 1000; // إبقاء رابط الدعوة الخاص صالحاً لمدة 10 دقائق حتى لو غادر المنشئ مؤقتاً لإرساله
+    for (const [tid, tbl] of this.tables.entries()) {
+      if (tbl.status === 'waiting' && tbl.players.length === 0 && tbl.emptySince && now - tbl.emptySince > TTL_MS) {
+        if (tbl.inviteCode) this.tablesByCode.delete(tbl.inviteCode);
+        this.tables.delete(tid);
+      }
+    }
+  }
+
   /**
    * الانضمام إلى طاولة خاصة عبر رمز الدعوة (?shadda=CODE)
    */
   joinPrivateLinkTable(rawCode, playerMeta) {
+    this.pruneExpiredEmptyPrivateTables();
     const code = String(rawCode || '').trim().toUpperCase();
     const tid = this.tablesByCode.get(code);
     const table = tid ? this.tables.get(tid) : null;
@@ -180,6 +193,7 @@ class CardArenaManager {
     }
 
     this.removeFromAllQueues(playerMeta.socketId);
+    table.emptySince = null;
     table.players.push({ ...playerMeta });
     this.socketToTable.set(playerMeta.socketId, table.tableId);
 
@@ -250,10 +264,16 @@ class CardArenaManager {
     this.socketToTable.delete(socketId);
     if (!table) return null;
 
-    // إذا كانت الطاولة لا تزال في انتظار اللاعبين، نحذف اللاعب المغادر فقط إلا إذا فرغت
+    // إذا كانت الطاولة لا تزال في انتظار اللاعبين، نحذف اللاعب المغادر فقط؛
+    // وإذا كانت طاولة رابط دعوة خاص، نُبقي الرابط صالحاً لمدة 10 دقائق (حتى لا ينتهي عند ذهاب المنشئ لواتساب لإرسال الرابط!)
     if (table.status === 'waiting') {
       table.players = table.players.filter((p) => p.socketId !== socketId);
       if (table.players.length === 0) {
+        if (table.isPrivateLink && table.inviteCode) {
+          table.emptySince = Date.now();
+          this.pruneExpiredEmptyPrivateTables();
+          return { tableId: tid, destroyed: false, waitingUpdated: false, table, remainingSocketIds: [] };
+        }
         if (table.inviteCode) this.tablesByCode.delete(table.inviteCode);
         this.tables.delete(tid);
         return { tableId: tid, destroyed: true, remainingSocketIds: [] };
@@ -365,23 +385,33 @@ class CardArenaManager {
     } else {
       const b = buildBasraPayload(table.game);
       const raw = seatIdx === 0 ? b.forP1 : b.forP2;
+      const myPts = (raw.yourBasras || 0) * 10 + (raw.yourCaptured || 0);
+      const oppPts = (raw.partnerBasras || 0) * 10 + (raw.partnerCaptured || 0);
       gameState = {
         ...raw,
         gameType: 'basra',
         numPlayers: 2,
-        phase: raw.winner ? 'round_over' : 'playing',
+        yourScore: table.game.finished ? (raw.scores && raw.scores[raw.yourSide]) || myPts : myPts,
+        opponentScore: table.game.finished ? (raw.scores && raw.scores[raw.yourSide === 'P1' ? 'P2' : 'P1']) || oppPts : oppPts,
+        phase: raw.finished ? 'round_over' : 'playing',
         otherSeats: [
           {
             seatIdx: seatIdx === 0 ? 1 : 0,
             displayName: opp.displayName,
             country: opp.country,
-            isTurn: !raw.isYourTurn && !raw.winner,
-            cardCount: raw.opponentCardCount
+            isTurn: !raw.isYourTurn && !raw.finished,
+            cardCount: raw.partnerHandCount ?? 0
           }
         ],
-        roundWinner: raw.winner ? (raw.winner === raw.yourSide ? 'you' : raw.winner === 'draw' ? 'draw' : 'opponent') : null,
-        lastEventAr: raw.lastAction,
-        lastEventEn: raw.lastAction
+        roundWinner: raw.winner
+          ? raw.winner === raw.yourSide
+            ? 'you'
+            : raw.winner === 'DRAW'
+              ? 'draw'
+              : 'opponent'
+          : null,
+        lastEventAr: raw.lastEventText || '',
+        lastEventEn: raw.lastEventText || ''
       };
     }
 

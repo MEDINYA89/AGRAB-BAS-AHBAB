@@ -566,6 +566,22 @@ test('Shadda Card Arena engines (Latsh, Pinakol, CardArenaManager) enforce rules
   assert.equal(fourth.ok, true);
   assert.equal(fourth.started, true);
   assert.equal(arena.getQueueCounts().activeTables, 1);
+
+  // 4. Private invite link survives brief host disconnect (10-min TTL) & Basra turn payload is complete
+  const basraPriv = arena.createPrivateLinkTable('basra', 2, { socketId: 'b1', ipHash: 'hb1', displayName: 'HostB', country: { code: 'JO', flag: '🇯🇴' } });
+  assert.equal(basraPriv.ok, true);
+  const bCode = basraPriv.table.inviteCode;
+  arena.leaveTable('b1'); // Host momentarily switches to WhatsApp -> link MUST stay alive!
+  const rejoined = arena.joinPrivateLinkTable(bCode, { socketId: 'b1_new', ipHash: 'hb1', displayName: 'HostB', country: { code: 'JO', flag: '🇯🇴' } });
+  assert.equal(rejoined.ok, true);
+  assert.equal(rejoined.started, false);
+  const friendJoined = arena.joinPrivateLinkTable(bCode, { socketId: 'b2', ipHash: 'hb2', displayName: 'FriendB', country: { code: 'EG', flag: '🇪🇬' } });
+  assert.equal(friendJoined.ok, true);
+  assert.equal(friendJoined.started, true);
+  const bState0 = arena.buildStateForSeat(friendJoined.table, 0);
+  assert.equal(bState0.state.isYourTurn, true);
+  assert.equal(bState0.state.otherSeats[0].cardCount, 4);
+  assert.ok(bState0.state.lastEventAr.length > 5);
 });
 
 test('RateLimiter strictBan enforces instant 24h platform ban and 7-day escalation for repeat video violations', () => {
