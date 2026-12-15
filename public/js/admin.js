@@ -443,7 +443,8 @@
       { label: 'حماية CSRF + ربط IP/المتصفح', ok: true, status: 'نشط ✅' },
       { label: 'قفل CORS على النطاق', ok: p.strictCorsLocked, status: p.strictCorsLocked ? 'مقفول ✅' : 'مفتوح ⚠️' },
       { label: 'المصادقة الثنائية (2FA)', ok: p.twoFactorEnabled, status: p.twoFactorEnabled ? 'مفعّلة ✅' : 'اختياري ⚙️' },
-      { label: 'مسار سري للوحة التحكم', ok: p.customAdminPath, status: p.customAdminPath ? 'مخفي ✅' : 'افتراضي /admin' }
+      { label: 'مسار سري للوحة التحكم', ok: p.customAdminPath, status: p.customAdminPath ? 'مخفي ✅' : 'افتراضي /admin' },
+      { label: 'الحفظ السحابي الدائم (Upstash Redis)', ok: Boolean(p.cloudSyncEnabled), status: p.cloudSyncEnabled ? 'مربوط ونشط ☁️✅' : 'قرص محلي (أضف مفاتيح Upstash)' }
     ];
     items.forEach((it) => {
       const row = el('div', 'posture-item');

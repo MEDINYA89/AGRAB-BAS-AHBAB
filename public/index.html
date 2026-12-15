@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=6.8" />
+  <link rel="stylesheet" href="/css/style.css?v=7.0" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -98,39 +98,58 @@
 
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <div class="dual-cta-grid quad-cta-grid">
-        <button id="startChatBtn" type="button" class="action-tile tile-random">
-          <span class="tile-icon">💬</span>
-          <strong class="tile-title" data-i18n="startRandomTitle">1-on-1 Random Chat</strong>
-          <span class="tile-sub" data-i18n="startRandomSub">Meet strangers worldwide + Chess, Cards &amp; 5 games</span>
+      <div class="v7-hero-cta-wrap">
+        <button id="startChatBtn" type="button" class="hero-primary-cta">
+          <span class="hero-cta-ico">💬</span>
+          <span class="hero-cta-copy">
+            <strong data-i18n="startRandomTitle">Start Instant Chat Now</strong>
+            <span data-i18n="startRandomSub">Match 1-on-1 worldwide in 1 click • Chess, Cards &amp; 7 built-in games</span>
+          </span>
+          <span class="hero-cta-arrow" aria-hidden="true">→</span>
         </button>
+      </div>
 
-        <button id="startVideoChatBtn" type="button" class="action-tile tile-video">
+      <div class="v7-secondary-grid">
+        <button id="startVideoChatBtn" type="button" class="action-tile v7-card v7-card-video">
           <span class="tile-age-pill">🔞 18+</span>
           <span class="tile-badge tile-badge-live"><span class="live-dot-sm" aria-hidden="true"></span><span data-i18n="videoLivePill">Live:</span> <b id="landingVideoCount">0</b></span>
           <span class="tile-icon">📹</span>
-          <strong class="tile-title" data-i18n="videoChatTitle">Random Video Chat</strong>
-          <span class="tile-sub" data-i18n="videoChatSub">Live WebRTC camera chat worldwide with safety blur shield</span>
+          <strong class="tile-title" data-i18n="videoChatTitle">Live Video Chat</strong>
+          <span class="tile-sub" data-i18n="videoChatSub">P2P camera chat with blur shield</span>
         </button>
 
-        <button id="openCardLobbyBtn" type="button" class="action-tile tile-cards">
+        <button id="openCardLobbyBtn" type="button" class="action-tile v7-card v7-card-shadda">
           <span class="tile-badge"><span data-i18n="cardArenaBadge">Tables:</span> <b id="landingCardTablesCount">0</b></span>
           <span class="tile-icon">🃏</span>
           <strong class="tile-title" data-i18n="cardArenaTitle">Shadda</strong>
           <span class="tile-sub" data-i18n="cardArenaSub">4-Player &amp; 2-Player • Latsh • Pinakol • Basra + Invite Link</span>
         </button>
 
-        <button id="openDiwaniyaModalBtn" type="button" class="action-tile tile-diwaniya">
-          <span class="tile-badge"><span data-i18n="inLoungesBadge">Live:</span> <b id="landingPublicCount">0</b></span>
-          <span class="tile-icon">🌍</span>
-          <strong class="tile-title" data-i18n="loungesTitle">World Country Lounges</strong>
-          <span class="tile-sub" data-i18n="loungesSub">Live group lounge for every country in the world</span>
-        </button>
+        <div class="v7-lounge-col">
+          <button id="openUnifiedLoungeBtn" type="button" class="action-tile v7-card v7-card-lounge">
+            <span class="tile-badge"><span data-i18n="inLoungesBadge">Live:</span> <b id="landingPublicCount">0</b></span>
+            <span class="tile-icon">🌍</span>
+            <strong class="tile-title" data-i18n="loungesTitle">Active Public Lounge</strong>
+            <span class="tile-sub" data-i18n="loungesSub">Jump straight into the live group chat (+ switch country inside)</span>
+          </button>
+          <button id="openDiwaniyaModalBtn" type="button" class="v7-country-lounge-link" data-i18n="chooseCountryLoungeLink">
+            🌐 Choose Specific Country
+          </button>
+        </div>
+      </div>
+
+      <div id="leaderboardStrip" class="v7-leaderboard-strip hidden">
+        <span class="lb-title" data-i18n="leaderboardTitle">🏆 Top Shadda Champions</span>
+        <div id="leaderboardPills" class="lb-pills"></div>
+      </div>
+
+      <div class="v7-install-bar">
+        <button id="pwaInstallBtn" type="button" class="pwa-install-btn hidden" data-i18n="pwaInstallBtn">📲 Install App (Home Screen)</button>
+        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="apk-inline-link" data-i18n="apkInlineLink">📲 Download Android App (APK)</a>
       </div>
 
       <p class="legal-note">
-        <span data-i18n="legalPrefix">By entering you confirm you are 18+ and agree to treat everyone respectfully •</span>
-        <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="apk-inline-link" data-i18n="apkInlineLink">📲 Download Android App (APK)</a>
+        <span data-i18n="legalPrefix">By entering you confirm you are 18+ and agree to treat everyone respectfully</span>
       </p>
     </section>
 
@@ -739,13 +758,13 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=6.5"></script>
+  <script src="/js/i18n.js?v=7.0"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
   <script src="/js/mediaTools.js?v=5.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
   <script src="/js/cardArenaUI.js?v=6.6"></script>
   <script src="/js/videoChatUI.js?v=6.5"></script>
-  <script src="/js/app.js?v=6.3"></script>
+  <script src="/js/app.js?v=7.0"></script>
 </body>
 </html>

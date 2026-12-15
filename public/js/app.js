@@ -99,6 +99,10 @@
     matchScopeSelect: document.getElementById('matchScopeSelect'),
     turnstileContainer: document.getElementById('turnstileContainer'),
     startChatBtn: document.getElementById('startChatBtn'),
+    openUnifiedLoungeBtn: document.getElementById('openUnifiedLoungeBtn'),
+    leaderboardStrip: document.getElementById('leaderboardStrip'),
+    leaderboardPills: document.getElementById('leaderboardPills'),
+    pwaInstallBtn: document.getElementById('pwaInstallBtn'),
 
     landingPublicCount: document.getElementById('landingPublicCount'),
     openDiwaniyaModalBtn: document.getElementById('openDiwaniyaModalBtn'),
@@ -948,6 +952,9 @@
       if (Array.isArray(cfg.countries)) {
         state.countries = cfg.countries;
         state.detectedCountry = cfg.detectedCountry || cfg.countries[0];
+        if (window.I18n && typeof window.I18n.autoDetectFromCountry === 'function' && state.detectedCountry) {
+          window.I18n.autoDetectFromCountry(state.detectedCountry.code);
+        }
         renderDetectedCountryBadge();
         state.currentDiwaniyaCode = (state.detectedCountry && state.detectedCountry.code) || 'ALL';
         state.diwaniyaCounts = cfg.diwaniyaCounts || {};
@@ -1050,6 +1057,13 @@
   dom.brandHomeBtn.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') panicExitToHome();
   });
+
+  // دخول مباشر بضغطة واحدة إلى الديوانية العامة النشطة (لمنع الغرف الفارغة)
+  if (dom.openUnifiedLoungeBtn) {
+    dom.openUnifiedLoungeBtn.addEventListener('click', () => {
+      joinPublicDiwaniya('ALL');
+    });
+  }
 
   // فتح نافذة اختيار ديوانية الدولة
   dom.openDiwaniyaModalBtn.addEventListener('click', () => {
@@ -1424,5 +1438,61 @@
     });
   }
 
+  // تحميل لوحة أبطال الشدّة المتصدرين (تشجيع العودة اليومية)
+  async function loadLeaderboard() {
+    if (!dom.leaderboardStrip || !dom.leaderboardPills) return;
+    try {
+      const res = await fetch('/api/leaderboard', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      const leaders = (data && Array.isArray(data.leaders)) ? data.leaders : [];
+      if (!leaders.length) {
+        dom.leaderboardStrip.classList.add('hidden');
+        return;
+      }
+      dom.leaderboardPills.replaceChildren();
+      leaders.forEach((l, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '⭐';
+        const chip = document.createElement('span');
+        chip.className = 'lb-chip';
+        chip.textContent = `${medal} ${l.flag || '🌍'} ${l.displayName} (${l.points})`;
+        dom.leaderboardPills.appendChild(chip);
+      });
+      dom.leaderboardStrip.classList.remove('hidden');
+    } catch {
+      // ignore
+    }
+  }
+
+  // تسجيل Service Worker وتفعيل زر التثبيت السريع على الشاشة الرئيسية (PWA)
+  let deferredPwaPrompt = null;
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+    if (dom.pwaInstallBtn) dom.pwaInstallBtn.classList.remove('hidden');
+  });
+  if (dom.pwaInstallBtn) {
+    dom.pwaInstallBtn.addEventListener('click', async () => {
+      if (!deferredPwaPrompt) return;
+      deferredPwaPrompt.prompt();
+      try {
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          showToast(t('pwaInstalledToast'), 4500);
+          dom.pwaInstallBtn.classList.add('hidden');
+        }
+      } catch {
+        // ignore
+      }
+      deferredPwaPrompt = null;
+    });
+  }
+
   loadConfigAndConnect();
+  loadLeaderboard();
 })();

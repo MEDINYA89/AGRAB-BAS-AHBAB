@@ -1,14 +1,14 @@
 {
-  "name": "أغراب بس أحباب — دردشة عربية عشوائية",
-  "short_name": "أغراب بس أحباب",
-  "description": "منصة دردشة عربية عشوائية بدون تسجيل مع 7 ألعاب (شطرنج وشدّة) وديوانية لكل دولة عربية",
-  "start_url": "/",
+  "name": "أغراب بس أحباب | Aghrab Global",
+  "short_name": "أغراب",
+  "description": "منصة دردشة عالمية فورية، فيديو مباشر، شدّة (لطش، بناكل، باصرة) وديوانيات بدون تسجيل إلزامي — مجاناً 100%",
+  "start_url": "/?source=pwa",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090d18",
-  "theme_color": "#090d18",
+  "background_color": "#090D18",
+  "theme_color": "#090D18",
   "lang": "ar",
-  "dir": "rtl",
+  "dir": "auto",
   "icons": [
     {
       "src": "/assets/logo-icon.png",
@@ -17,10 +17,10 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/assets/logo.jpg",
-      "sizes": "640x640",
-      "type": "image/jpeg",
-      "purpose": "any"
+      "src": "/assets/logo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }

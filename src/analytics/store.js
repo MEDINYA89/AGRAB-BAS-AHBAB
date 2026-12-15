@@ -58,18 +58,19 @@ class AnalyticsStore {
       shaddaArenaEnabled: true,
       mutualFriendsEnabled: true,
       videoChatEnabled: true,
-      maintenanceMode: false,
-      maintenanceMessage: 'نعمل حالياً على تحديث المنصة لتقديم تجربة أفضل. نعود خلال دقائق!',
+      maintenanceMode: true,
+      maintenanceMessage: '🚀 نعمل الآن على إطلاق التحديث الكبير v7.0 بحلّة جديدة وميزات حصرية — نعود خلال لحظات!',
       customBannedWords: [],
-      baseVisitsOffset: Math.max(0, Number(process.env.BASE_VISITS_OFFSET) || 180030),
-      appLatestVersion: '6.4',
-      appLatestVersionCode: 15,
+      baseVisitsOffset: Math.max(0, Number(process.env.BASE_VISITS_OFFSET) || 180500),
+      appLatestVersion: '7.0',
+      appLatestVersionCode: 16,
       appMinVersionCode: 1,
       appForceUpdate: false,
-      appUpdateMessage: 'Aghrab Global v6.4: Native Android Share/Copy for Shadda Invite Links + Live Video Chat + 18+ Safety & Report Evidence!',
+      appUpdateMessage: 'Aghrab Global v7.0: Luxury New Design + Auto-Language + Unified Active Lounge + PWA + Saved Shadda Rooms & Cloud Sync!',
       appDownloadUrl: 'https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk'
     };
     this.saveTimer = null;
+    this.onMutated = null;
 
     this.loadFromDisk();
   }
@@ -93,6 +94,7 @@ class AnalyticsStore {
   }
 
   scheduleSave() {
+    if (typeof this.onMutated === 'function') this.onMutated();
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -104,6 +106,7 @@ class AnalyticsStore {
   }
 
   saveNow() {
+    if (typeof this.onMutated === 'function') this.onMutated();
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });

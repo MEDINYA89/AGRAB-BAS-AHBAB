@@ -49,6 +49,7 @@ const { GameEngine } = require('./games/gameEngine');
 const { CardArenaManager } = require('./games/cardArena');
 const { AnalyticsStore } = require('./analytics/store');
 const { AccountsStore, USER_COOKIE_NAME, verifyUserToken, parseCookies } = require('./accounts/store');
+const { createCloudSync } = require('./storage/cloudSync');
 
 function createAppServer() {
   const app = express();
@@ -64,6 +65,12 @@ function createAppServer() {
   const cardArena = new CardArenaManager();
   const analytics = new AnalyticsStore();
   const accounts = new AccountsStore();
+  const cloudSync = createCloudSync();
+  analytics.onMutated = () => cloudSync.scheduleAnalyticsPush(analytics);
+  accounts.onMutated = () => cloudSync.scheduleAccountsPush(accounts);
+  if (cloudSync.enabled) {
+    cloudSync.hydrateStores(analytics, accounts).catch(() => {});
+  }
   // تتبع آخر نشاط لكل غرفة نشطة لإنهاء الغرف الخاملة تلقائياً (AFK Auto-Cleanup)
   const roomActivity = new Map(); // roomId -> { lastActivityAt, warned, socketA, socketB }
   // الديوانيات الجماعية حسب الدولة (مؤقتة بالكامل في الذاكرة RAM فقط — آخر 30 رسالة لكل ديوانية)
@@ -223,8 +230,8 @@ function createAppServer() {
   function getAppUpdatePayload() {
     const s = analytics.settings;
     return {
-      latestVersion: s.appLatestVersion || '6.4',
-      latestVersionCode: Number(s.appLatestVersionCode) || 15,
+      latestVersion: s.appLatestVersion || '7.0',
+      latestVersionCode: Number(s.appLatestVersionCode) || 16,
       minVersionCode: Number(s.appMinVersionCode) || 1,
       forceUpdate: Boolean(s.appForceUpdate),
       message: s.appUpdateMessage || 'New update available for Aghrab Global.',
@@ -243,6 +250,16 @@ function createAppServer() {
       },
       appUpdate: getAppUpdatePayload()
     });
+  });
+
+  // نقطة لوحة المتصدرين (أبطال الشدّة والأكثر تفاعلاً — تشجيع العودة اليومية)
+  app.get('/api/leaderboard', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const leaders = accounts.getLeaderboard(5).map((item) => {
+      const c = config.WORLD_COUNTRIES.find((x) => x.code === item.countryCode) || config.WORLD_COUNTRIES[0];
+      return { ...item, flag: (c && c.flag) || '🌍' };
+    });
+    res.json({ ok: true, leaders });
   });
 
   // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع + كشف الدولة حصراً من الـ IP
@@ -626,7 +643,9 @@ function createAppServer() {
         customAdminPath: config.ADMIN_PATH !== '/admin',
         adminPath: config.ADMIN_PATH,
         strictCorsLocked: config.ALLOWED_ORIGINS.length > 0,
-        turnstileEnabled: Boolean(config.TURNSTILE_SECRET_KEY)
+        turnstileEnabled: Boolean(config.TURNSTILE_SECRET_KEY),
+        cloudSyncEnabled: cloudSync.enabled,
+        cloudSyncStatus: cloudSync.getStatus()
       },
       live: {
         online: breakdown.online,
@@ -2719,11 +2738,14 @@ function createAppServer() {
     rateLimiter.destroy();
     analytics.destroy();
     accounts.destroy();
-    return new Promise((resolve) => {
-      io.close(() => {
-        server.close(() => resolve());
-      });
-    });
+    return Promise.resolve(cloudSync.flushAll(analytics, accounts)).finally(() => {}).then(
+      () =>
+        new Promise((resolve) => {
+          io.close(() => {
+            server.close(() => resolve());
+          });
+        })
+    );
   }
 
   return { app, server, io, analytics, accounts, rateLimiter, close };

@@ -20,10 +20,17 @@
       scopeAll: '🌍 Worldwide (Fastest)',
       scopeSameFirst: '📍 My Country First, then Global',
       scopeSameLocked: '🔒 My Country Only',
-      startRandomTitle: '1-on-1 Random Chat',
-      startRandomSub: 'Meet strangers worldwide + Chess, Cards & 5 games',
-      videoChatTitle: 'Random Video Chat',
-      videoChatSub: 'Live WebRTC camera chat worldwide with safety blur shield',
+      startRandomTitle: 'Start Instant Chat Now',
+      startRandomSub: 'Match 1-on-1 worldwide in 1 click • Chess, Cards & 7 built-in games',
+      videoChatTitle: 'Live Video Chat',
+      videoChatSub: 'P2P camera chat with blur shield',
+      loungesTitle: 'Active Public Lounge',
+      loungesSub: 'Jump straight into the live group chat (+ switch country inside)',
+      chooseCountryLoungeLink: 'Choose Specific Country',
+      pwaInstallBtn: '📲 Install App (Home Screen)',
+      pwaInstalledToast: '✅ App added to your home screen! Come back anytime in 1 tap.',
+      leaderboardTitle: '🏆 Top Shadda Champions',
+      leaderboardEmpty: 'Play Shadda rounds while signed in to climb the Hall of Fame!',
       videoLivePill: 'Live:',
       videoSearching: '📹 Searching for a video partner...',
       videoConnecting: '🔄 Connecting camera P2P...',
@@ -236,10 +243,17 @@
       scopeAll: '🌍 كل دول العالم (أسرع)',
       scopeSameFirst: '📍 دولتي أولاً ثم العالم',
       scopeSameLocked: '🔒 دولتي فقط',
-      startRandomTitle: 'دردشة ثنائية عشوائية',
-      startRandomSub: 'تحدث مع غرباء من العالم + شطرنج وشدّة و5 ألعاب',
-      videoChatTitle: 'دردشة فيديو عشوائية',
-      videoChatSub: 'مكالمة كاميرا مباشرة مع غرباء العالم مع درع التمويه الآمن',
+      startRandomTitle: 'ابدأ الدردشة العشوائية الآن',
+      startRandomSub: 'مطابقة فورية بضغطة واحدة مع غرباء العالم • 7 ألعاب مدمجة ومجانية',
+      videoChatTitle: 'دردشة فيديو مباشرة',
+      videoChatSub: 'كاميرا P2P مع درع التمويه الآمن',
+      loungesTitle: 'الديوانية العامة النشطة',
+      loungesSub: 'ادخل مباشرة للغرفة المليئة بالمتصلين الآن (ويمكنك تبديل الدولة بالداخل)',
+      chooseCountryLoungeLink: 'اختر دولة معينة',
+      pwaInstallBtn: '📲 تثبيت سريع على الشاشة الرئيسية',
+      pwaInstalledToast: '✅ تم تثبيت المنصة على شاشتك الرئيسية للعودة بضغطة واحدة!',
+      leaderboardTitle: '🏆 أبطال شدّة المتصدرون',
+      leaderboardEmpty: 'سجّل دخولك والعب شدّة ليظهر اسمك في قائمة الأبطال هنا!',
       videoLivePill: 'مباشر:',
       videoSearching: '📹 جاري البحث عن شريك فيديو الآن...',
       videoConnecting: '🔄 جاري ربط الكاميرا مباشرة (P2P)...',
@@ -438,11 +452,24 @@
     }
   };
 
+  const ARAB_COUNTRY_CODES = new Set([
+    'JO', 'SA', 'EG', 'AE', 'KW', 'QA', 'BH', 'OM', 'LB', 'SY', 'IQ', 'PS',
+    'MA', 'DZ', 'TN', 'LY', 'SD', 'YE', 'MR', 'SO', 'DJ', 'KM'
+  ]);
+  let hasExplicitUserPref = false;
   let currentLang = 'en';
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === 'ar' || saved === 'en') {
       currentLang = saved;
+      hasExplicitUserPref = true;
+    } else {
+      const langs = Array.isArray(navigator.languages) && navigator.languages.length
+        ? navigator.languages
+        : [navigator.language || 'en'];
+      if (langs.some((l) => String(l || '').toLowerCase().startsWith('ar'))) {
+        currentLang = 'ar';
+      }
     }
   } catch {
     currentLang = 'en';
@@ -493,13 +520,16 @@
     });
   }
 
-  function setLang(lang) {
+  function setLang(lang, isManual = true) {
     const next = lang === 'ar' ? 'ar' : 'en';
     currentLang = next;
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // ignore storage restrictions
+    if (isManual) {
+      hasExplicitUserPref = true;
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // ignore storage restrictions
+      }
     }
     applyDomTranslations();
     listeners.forEach((fn) => {
@@ -511,11 +541,20 @@
     });
   }
 
+  function autoDetectFromCountry(countryCode) {
+    if (hasExplicitUserPref) return;
+    const code = String(countryCode || '').toUpperCase();
+    if (ARAB_COUNTRY_CODES.has(code) && currentLang !== 'ar') {
+      setLang('ar', false);
+    }
+  }
+
   window.I18n = {
     getLang: () => currentLang,
     isArabic: () => currentLang === 'ar',
     setLang,
-    toggle: () => setLang(currentLang === 'en' ? 'ar' : 'en'),
+    autoDetectFromCountry,
+    toggle: () => setLang(currentLang === 'en' ? 'ar' : 'en', true),
     t,
     countryName,
     loungeLabel,

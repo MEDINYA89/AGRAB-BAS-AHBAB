@@ -104,6 +104,7 @@ class AccountsStore {
     this.pendingConnections = new Map(); // connectionToken -> { socketA, socketB, userIdA, userIdB, expiresAt, linked }
 
     this.saveTimer = null;
+    this.onMutated = null;
     this.cleanupTimer = setInterval(() => this.cleanupPending(), 60 * 1000);
     if (typeof this.cleanupTimer.unref === 'function') this.cleanupTimer.unref();
 
@@ -121,6 +122,7 @@ class AccountsStore {
   }
 
   scheduleSave() {
+    if (typeof this.onMutated === 'function') this.onMutated();
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
@@ -130,6 +132,7 @@ class AccountsStore {
   }
 
   saveNow() {
+    if (typeof this.onMutated === 'function') this.onMutated();
     try {
       if (!fs.existsSync(DATA_DIR)) {
         fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -552,6 +555,30 @@ class AccountsStore {
     }
     this.scheduleSave();
     return true;
+  }
+
+  getLeaderboard(limit = 5) {
+    const winsMap = new Map();
+    for (const room of this.savedCardRooms.values()) {
+      for (const [uid, wins] of Object.entries(room.winsByUser || {})) {
+        winsMap.set(uid, (winsMap.get(uid) || 0) + (Number(wins) || 0));
+      }
+    }
+    const rows = [];
+    for (const u of this.usersById.values()) {
+      const wins = winsMap.get(u.id) || 0;
+      const friendsCount = (u.friends || []).length;
+      const points = wins * 10 + friendsCount * 3;
+      if (points <= 0) continue;
+      rows.push({
+        displayName: u.displayName,
+        countryCode: u.countryCode || 'ALL',
+        wins,
+        friendsCount,
+        points
+      });
+    }
+    return rows.sort((a, b) => b.points - a.points || b.wins - a.wins).slice(0, limit);
   }
 
   getStats() {

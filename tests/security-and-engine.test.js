@@ -309,18 +309,25 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.equal(statusBody.appUpdate.forceUpdate, true);
     assert.equal(statusBody.online, 0);
 
-    // Restore maintenanceMode back to false so local analytics.json stays clean
+    // Restore settings cleanly (keep maintenanceMode true while v7.0 is in maintenance)
     await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
-        maintenanceMode: false,
+        maintenanceMode: true,
         videoChatEnabled: true,
-        appLatestVersion: '6.4',
-        appLatestVersionCode: 15,
+        appLatestVersion: '7.0',
+        appLatestVersionCode: 16,
         appForceUpdate: false
       })
     });
+
+    // v7.0: /api/leaderboard returns HTTP 200
+    const lbRes = await fetch(`http://127.0.0.1:${port}/api/leaderboard`);
+    assert.equal(lbRes.status, 200);
+    const lbBody = await lbRes.json();
+    assert.equal(lbBody.ok, true);
+    assert.ok(Array.isArray(lbBody.leaders));
 
     // v5.0: Auth registration enforces IP-detected country (GB) and ignores spoofed client country (US)
     const uniqueUser = `global_${Date.now().toString(36)}`;

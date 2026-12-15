@@ -76,8 +76,8 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private long lastBackPressMs = 0L;
     private long lastStatusCheckMs = 0L;
-    private int currentVersionCode = 15;
-    private String currentVersionName = "6.4";
+    private int currentVersionCode = 16;
+    private String currentVersionName = "7.0";
     private String pendingUpdateUrl = "https://aghrab-bas-ahbab.onrender.com/downloads/aghrab-bas-ahbab.apk";
     private boolean updateDismissedThisSession = false;
 
