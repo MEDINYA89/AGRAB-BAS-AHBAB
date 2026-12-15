@@ -498,17 +498,18 @@
       }
     }
 
-    function joinRandomQueue(gameType) {
+    function joinRandomQueue(gameType, explicitMaxPlayers = null) {
       const socket = getSocket();
       if (!socket) {
         showToast(isAr() ? 'جاري تجهيز الاتصال...' : 'Connecting...');
         return;
       }
-      const maxPlayers = gameType === 'basra' ? 2 : state.selectedMaxPlayers;
+      const requestedCap = explicitMaxPlayers ? (Number(explicitMaxPlayers) === 4 ? 4 : 2) : state.selectedMaxPlayers;
+      const maxPlayers = gameType === 'basra' ? 2 : requestedCap;
       prepareArenaShell(gameType, maxPlayers);
       dom.cardArenaWaitingText.textContent = isAr()
-        ? `🔍 جاري البحث عن ${maxPlayers} لاعبين في ${gameDisplayName(gameType, maxPlayers)}...`
-        : `🔍 Searching for ${maxPlayers} players in ${gameDisplayName(gameType, maxPlayers)}...`;
+        ? `🔍 جاري الانضمام لطاولة ${gameDisplayName(gameType, maxPlayers)} (${maxPlayers} لاعبين)...`
+        : `🔍 Joining ${gameDisplayName(gameType, maxPlayers)} (${maxPlayers} players)...`;
 
       const emitJoin = () => {
         if (!state.inArena) return;
@@ -516,6 +517,12 @@
           if (res && !res.ok) {
             showToast(isAr() ? res.errorAr || res.errorEn : res.errorEn || res.errorAr);
             leaveArenaToHome();
+            return;
+          }
+          if (res && !res.matched && res.waitingCount) {
+            dom.cardArenaWaitingText.textContent = isAr()
+              ? `⏳ أنت الآن في طاولة ${gameDisplayName(gameType, maxPlayers)} (${res.waitingCount} من ${maxPlayers} لاعبين — تبدأ تلقائياً فور الاكتمال)...`
+              : `⏳ Seated in ${gameDisplayName(gameType, maxPlayers)} (${res.waitingCount}/${maxPlayers} players — starts automatically when full)...`;
           }
         });
       };
@@ -731,7 +738,7 @@
         joinBtn.addEventListener('click', () => {
           state.selectedMaxPlayers = tbl.maxPlayers;
           if (dom.cardLobbyModal) dom.cardLobbyModal.classList.add('hidden');
-          joinQueue(tbl.gameType, tbl.maxPlayers);
+          joinRandomQueue(tbl.gameType, tbl.maxPlayers);
         });
 
         row.appendChild(info);
