@@ -12,6 +12,92 @@
     '🎵', '🎤', '📷', '👀', '👑', '🚀', '🌍', '🏆'
   ];
 
+  // ملصقات وتفاعلات GIF متحركة 100% فورية وآمنة ومجانية
+  const ANIMATED_STICKERS = [
+    { id: 'fire', icon: '🔥', ar: 'ولّعت!', en: 'ON FIRE!', anim: 'stk-flame', bg: 'stk-bg-fire' },
+    { id: 'laugh', icon: '😂', ar: 'موت ضحك', en: 'HAHAHA', anim: 'stk-shake', bg: 'stk-bg-amber' },
+    { id: 'heart', icon: '❤️', ar: 'محبة', en: 'LOVE', anim: 'stk-beat', bg: 'stk-bg-rose' },
+    { id: 'party', icon: '🎉', ar: 'احتفال!', en: 'PARTY!', anim: 'stk-bounce', bg: 'stk-bg-violet' },
+    { id: 'clap', icon: '👏', ar: 'برافو!', en: 'BRAVO!', anim: 'stk-pulse', bg: 'stk-bg-emerald' },
+    { id: 'cool', icon: '😎', ar: 'فخامة', en: 'COOL', anim: 'stk-float', bg: 'stk-bg-cyan' },
+    { id: 'salute', icon: '🫡', ar: 'تحية لك', en: 'RESPECT', anim: 'stk-bounce', bg: 'stk-bg-indigo' },
+    { id: 'crown', icon: '👑', ar: 'ملك!', en: 'KING!', anim: 'stk-float', bg: 'stk-bg-gold' },
+    { id: 'coffee', icon: '☕', ar: 'قهوة؟', en: 'COFFEE?', anim: 'stk-float', bg: 'stk-bg-amber' },
+    { id: 'rose', icon: '🌹', ar: 'وردة لك', en: 'FOR YOU', anim: 'stk-beat', bg: 'stk-bg-rose' },
+    { id: 'rocket', icon: '🚀', ar: 'انطلاق!', en: 'LET\'S GO!', anim: 'stk-rocket', bg: 'stk-bg-cyan' },
+    { id: 'shadda', icon: '🃏', ar: 'شدّة؟', en: 'SHADDA?', anim: 'stk-spin', bg: 'stk-bg-emerald' },
+    { id: 'wow', icon: '😱', ar: 'مستحيل!', en: 'OMG!', anim: 'stk-shake', bg: 'stk-bg-violet' },
+    { id: 'music', icon: '🎵', ar: 'روقان', en: 'VIBES', anim: 'stk-bounce', bg: 'stk-bg-indigo' },
+    { id: 'hands', icon: '🫶', ar: 'أحلى تحية', en: 'SWEET', anim: 'stk-beat', bg: 'stk-bg-rose' },
+    { id: 'gg', icon: '🤝', ar: 'كفو!', en: 'GG!', anim: 'stk-pulse', bg: 'stk-bg-emerald' },
+    { id: 'sparkle', icon: '✨', ar: 'رهيب!', en: 'MAGIC!', anim: 'stk-spin', bg: 'stk-bg-gold' },
+    { id: 'broken', icon: '💔', ar: 'يا حرام', en: 'OUCH', anim: 'stk-shake', bg: 'stk-bg-fire' }
+  ];
+
+  const STICKER_MAP = new Map(ANIMATED_STICKERS.map((s) => [s.id, s]));
+
+  const TEXT_EFFECTS = [
+    { id: 'normal', icon: 'Aa', ar: 'عادي', en: 'Normal' },
+    { id: 'neon', icon: '⚡', ar: 'نيون متوهّج', en: 'Neon Glow' },
+    { id: 'fire', icon: '🔥', ar: 'ناري متحرك', en: 'Fire Glow' },
+    { id: 'gold', icon: '👑', ar: 'ذهبي فاخر', en: 'Luxury Gold' },
+    { id: 'rainbow', icon: '🌈', ar: 'طيف متحرك', en: 'Rainbow' },
+    { id: 'bounce', icon: '🎉', ar: 'احتفالي نابض', en: 'Party Pop' }
+  ];
+
+  function createGifStickerPicker(containerEl, onSelect) {
+    containerEl.replaceChildren();
+    const isAr = window.I18n && window.I18n.isArabic();
+    ANIMATED_STICKERS.forEach((st) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `gif-picker-item ${st.bg}`;
+      const ico = document.createElement('span');
+      ico.className = `gif-ico ${st.anim}`;
+      ico.textContent = st.icon;
+      const lbl = document.createElement('span');
+      lbl.className = 'gif-lbl';
+      lbl.textContent = isAr ? st.ar : st.en;
+      btn.appendChild(ico);
+      btn.appendChild(lbl);
+      btn.addEventListener('click', () => onSelect(st.id));
+      containerEl.appendChild(btn);
+    });
+  }
+
+  function createTextEffectPicker(containerEl, activeEffect, onSelect) {
+    containerEl.replaceChildren();
+    const isAr = window.I18n && window.I18n.isArabic();
+    TEXT_EFFECTS.forEach((fx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `fx-picker-item msg-fx-${fx.id}${fx.id === activeEffect ? ' is-active' : ''}`;
+      btn.textContent = `${fx.icon} ${isAr ? fx.ar : fx.en}`;
+      btn.addEventListener('click', () => onSelect(fx.id));
+      containerEl.appendChild(btn);
+    });
+  }
+
+  function createAnimatedStickerBubble(stickerId) {
+    const st = STICKER_MAP.get(stickerId) || ANIMATED_STICKERS[0];
+    const isAr = window.I18n && window.I18n.isArabic();
+    const card = document.createElement('div');
+    card.className = `anim-sticker-card ${st.bg}`;
+    const spark = document.createElement('span');
+    spark.className = 'stk-spark-tag';
+    spark.textContent = 'GIF';
+    const ico = document.createElement('span');
+    ico.className = `stk-big-ico ${st.anim}`;
+    ico.textContent = st.icon;
+    const lbl = document.createElement('span');
+    lbl.className = 'stk-caption';
+    lbl.textContent = isAr ? st.ar : st.en;
+    card.appendChild(spark);
+    card.appendChild(ico);
+    card.appendChild(lbl);
+    return card;
+  }
+
   const MAX_IMAGE_BYTES = 440 * 1024;
   const MAX_AUDIO_BYTES = 640 * 1024;
 
@@ -286,6 +372,9 @@
   window.MediaTools = {
     insertAtCursor,
     createEmojiPicker,
+    createGifStickerPicker,
+    createTextEffectPicker,
+    createAnimatedStickerBubble,
     prepareImageFile,
     prepareAudioFile,
     VoiceRecorder,

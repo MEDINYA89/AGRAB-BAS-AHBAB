@@ -137,6 +137,10 @@
     sendBtn: document.getElementById('sendBtn'),
     chatEmojiBtn: document.getElementById('chatEmojiBtn'),
     chatEmojiPopover: document.getElementById('chatEmojiPopover'),
+    chatGifBtn: document.getElementById('chatGifBtn'),
+    chatGifPopover: document.getElementById('chatGifPopover'),
+    chatFxBtn: document.getElementById('chatFxBtn'),
+    chatFxPopover: document.getElementById('chatFxPopover'),
     chatImgBtn: document.getElementById('chatImgBtn'),
     chatImgInput: document.getElementById('chatImgInput'),
     chatAudioFileBtn: document.getElementById('chatAudioFileBtn'),
@@ -148,6 +152,10 @@
 
     pubEmojiBtn: document.getElementById('pubEmojiBtn'),
     pubEmojiPopover: document.getElementById('pubEmojiPopover'),
+    pubGifBtn: document.getElementById('pubGifBtn'),
+    pubGifPopover: document.getElementById('pubGifPopover'),
+    pubFxBtn: document.getElementById('pubFxBtn'),
+    pubFxPopover: document.getElementById('pubFxPopover'),
     pubImgBtn: document.getElementById('pubImgBtn'),
     pubImgInput: document.getElementById('pubImgInput'),
     pubAudioFileBtn: document.getElementById('pubAudioFileBtn'),
@@ -239,13 +247,33 @@
     scrollToBottom();
   }
 
-  function addMessageBubble(text, sender, time) {
+  function addMessageBubble(text, sender, time, effect = 'normal') {
+    const row = document.createElement('div');
+    row.className = `msg-row ${sender}`;
+
+    const fxClass = effect && effect !== 'normal' ? ` msg-fx-${effect}` : '';
+    const bubble = document.createElement('div');
+    bubble.className = `msg-bubble${fxClass}`;
+    bubble.textContent = text;
+
+    const timeEl = document.createElement('span');
+    timeEl.className = 'msg-time';
+    timeEl.textContent = time;
+
+    row.appendChild(bubble);
+    row.appendChild(timeEl);
+    dom.messagesContainer.appendChild(row);
+    scrollToBottom();
+  }
+
+  function addStickerBubble(stickerId, sender, time) {
+    if (!window.MediaTools || typeof window.MediaTools.createAnimatedStickerBubble !== 'function') return;
     const row = document.createElement('div');
     row.className = `msg-row ${sender}`;
 
     const bubble = document.createElement('div');
-    bubble.className = 'msg-bubble';
-    bubble.textContent = text;
+    bubble.className = 'msg-bubble msg-sticker-wrap';
+    bubble.appendChild(window.MediaTools.createAnimatedStickerBubble(stickerId));
 
     const timeEl = document.createElement('span');
     timeEl.className = 'msg-time';
@@ -405,6 +433,8 @@
 
     const mediaEnabled = active && state.mediaSharingEnabled;
     if (dom.chatEmojiBtn) dom.chatEmojiBtn.disabled = !active;
+    if (dom.chatGifBtn) dom.chatGifBtn.disabled = !active;
+    if (dom.chatFxBtn) dom.chatFxBtn.disabled = !active;
     if (dom.chatImgBtn) dom.chatImgBtn.disabled = !mediaEnabled;
     if (dom.chatAudioFileBtn) dom.chatAudioFileBtn.disabled = !mediaEnabled;
     if (dom.chatMicBtn) dom.chatMicBtn.disabled = !mediaEnabled;
@@ -418,6 +448,8 @@
     } else {
       dom.typingIndicator.classList.add('hidden');
       if (dom.chatEmojiPopover) dom.chatEmojiPopover.classList.add('hidden');
+      if (dom.chatGifPopover) dom.chatGifPopover.classList.add('hidden');
+      if (dom.chatFxPopover) dom.chatFxPopover.classList.add('hidden');
     }
   }
 
@@ -539,9 +571,12 @@
       meta.appendChild(repBtn);
     }
 
+    const fxClass = msg.effect && msg.effect !== 'normal' ? ` msg-fx-${msg.effect}` : '';
     const bubble = document.createElement('div');
-    bubble.className = 'msg-bubble';
-    if (msg.kind === 'image' || msg.kind === 'audio') {
+    bubble.className = `msg-bubble${msg.kind === 'sticker' ? ' msg-sticker-wrap' : fxClass}`;
+    if (msg.kind === 'sticker' && window.MediaTools && window.MediaTools.createAnimatedStickerBubble) {
+      bubble.appendChild(window.MediaTools.createAnimatedStickerBubble(msg.stickerId));
+    } else if (msg.kind === 'image' || msg.kind === 'audio') {
       bubble.appendChild(
         window.MediaTools.createMediaBubbleContent(msg.kind, msg.dataUrl, isMe, msg.durationSec)
       );
@@ -868,9 +903,14 @@
       if (window.ChatAudio) window.ChatAudio.playMatch();
     });
 
-    socket.on('receive_message', ({ text, sentAt, time }) => {
+    socket.on('receive_message', ({ kind, stickerId, text, effect, sentAt, time }) => {
       dom.typingIndicator.classList.add('hidden');
-      addMessageBubble(text, 'partner', sentAt ? formatLocalTime(sentAt) : time || formatLocalTime());
+      const tStr = sentAt ? formatLocalTime(sentAt) : time || formatLocalTime();
+      if (kind === 'sticker' && stickerId) {
+        addStickerBubble(stickerId, 'partner', tStr);
+      } else {
+        addMessageBubble(text, 'partner', tStr, effect || 'normal');
+      }
       if (window.ChatAudio) window.ChatAudio.playMessage();
     });
 
@@ -1061,7 +1101,7 @@
   // دخول مباشر بضغطة واحدة إلى الديوانية العامة النشطة (لمنع الغرف الفارغة)
   if (dom.openUnifiedLoungeBtn) {
     dom.openUnifiedLoungeBtn.addEventListener('click', () => {
-      joinPublicDiwaniya('ALL');
+      enterCountryDiwaniya('ALL');
     });
   }
 
@@ -1125,12 +1165,15 @@
     dom.startChatBtn.click();
   });
 
+  let activeChatEffect = 'normal';
+  let activePubEffect = 'normal';
+
   dom.publicChatForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const raw = dom.publicMessageInput.value.trim();
     if (!raw || !state.inPublicRoom || !socket) return;
     dom.publicMessageInput.value = '';
-    socket.emit('public_send_message', raw, (ack) => {
+    socket.emit('public_send_message', { text: raw, effect: activePubEffect }, (ack) => {
       if (ack && !ack.ok) {
         addPublicSystemMessage(ack.error || 'تعذر إرسال الرسالة.', 'warn');
       } else if (ack && ack.warning) {
@@ -1228,11 +1271,87 @@
     dom.messageInput.value = '';
     socket.emit('typing', false);
 
-    socket.emit('send_message', raw, (ack) => {
+    socket.emit('send_message', { text: raw, effect: activeChatEffect }, (ack) => {
       if (ack && ack.ok) {
-        addMessageBubble(ack.cleanedText, 'me', ack.sentAt ? formatLocalTime(ack.sentAt) : ack.time || formatLocalTime());
+        addMessageBubble(
+          ack.cleanedText,
+          'me',
+          ack.sentAt ? formatLocalTime(ack.sentAt) : ack.time || formatLocalTime(),
+          ack.effect || activeChatEffect
+        );
       }
     });
+  });
+
+  function wireGifAndFxTools({ gifBtn, gifPop, fxBtn, fxPop, emojiPop, canSend, getEffect, setEffect, sendSticker }) {
+    if (!window.MediaTools) return;
+    if (gifBtn && gifPop && window.MediaTools.createGifStickerPicker) {
+      gifBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!canSend()) return;
+        if (emojiPop) emojiPop.classList.add('hidden');
+        if (fxPop) fxPop.classList.add('hidden');
+        window.MediaTools.createGifStickerPicker(gifPop, (stickerId) => {
+          gifPop.classList.add('hidden');
+          if (canSend()) sendSticker(stickerId);
+        });
+        gifPop.classList.toggle('hidden');
+      });
+    }
+    if (fxBtn && fxPop && window.MediaTools.createTextEffectPicker) {
+      fxBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!canSend()) return;
+        if (emojiPop) emojiPop.classList.add('hidden');
+        if (gifPop) gifPop.classList.add('hidden');
+        window.MediaTools.createTextEffectPicker(fxPop, getEffect(), (fxId) => {
+          setEffect(fxId);
+          fxBtn.classList.toggle('has-fx', fxId !== 'normal');
+          fxPop.classList.add('hidden');
+        });
+        fxPop.classList.toggle('hidden');
+      });
+    }
+    document.addEventListener('click', (e) => {
+      if (gifPop && !gifPop.classList.contains('hidden') && !gifPop.contains(e.target) && e.target !== gifBtn) {
+        gifPop.classList.add('hidden');
+      }
+      if (fxPop && !fxPop.classList.contains('hidden') && !fxPop.contains(e.target) && e.target !== fxBtn) {
+        fxPop.classList.add('hidden');
+      }
+    });
+  }
+
+  wireGifAndFxTools({
+    gifBtn: dom.chatGifBtn,
+    gifPop: dom.chatGifPopover,
+    fxBtn: dom.chatFxBtn,
+    fxPop: dom.chatFxPopover,
+    emojiPop: dom.chatEmojiPopover,
+    canSend: () => state.isConnectedToPartner && Boolean(socket),
+    getEffect: () => activeChatEffect,
+    setEffect: (fx) => { activeChatEffect = fx; },
+    sendSticker: (stickerId) => {
+      socket.emit('send_message', { stickerId }, (ack) => {
+        if (ack && ack.ok) addStickerBubble(stickerId, 'me', formatLocalTime(ack.sentAt));
+      });
+    }
+  });
+
+  wireGifAndFxTools({
+    gifBtn: dom.pubGifBtn,
+    gifPop: dom.pubGifPopover,
+    fxBtn: dom.pubFxBtn,
+    fxPop: dom.pubFxPopover,
+    emojiPop: dom.pubEmojiPopover,
+    canSend: () => state.inPublicRoom && Boolean(socket),
+    getEffect: () => activePubEffect,
+    setEffect: (fx) => { activePubEffect = fx; },
+    sendSticker: (stickerId) => {
+      socket.emit('public_send_message', { stickerId }, (ack) => {
+        if (ack && !ack.ok) addPublicSystemMessage(ack.error || 'تعذر الإرسال.', 'warn');
+      });
+    }
   });
 
   dom.messageInput.addEventListener('input', () => {

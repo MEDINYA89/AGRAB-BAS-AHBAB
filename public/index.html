@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=7.0" />
+  <link rel="stylesheet" href="/css/style.css?v=7.5" />
 </head>
 <body>
   <div class="bg-orb orb-cyan" aria-hidden="true"></div>
@@ -64,15 +64,26 @@
   <!-- Main Content -->
   <main class="main-shell">
     <!-- 1. Landing View -->
-    <section id="landingView" class="landing-card landing-compact glass">
-      <div class="hero-brand">
-        <img src="/assets/logo.jpg" alt="Aghrab Global — Strangers & Friends" class="hero-logo-sm" draggable="false" />
-        <p class="hero-tagline" data-i18n="heroTagline">
-          🌍 All Countries • 🔒 Instant Chat • 🎮 7 Games (Chess &amp; Cards) • 🤝 Mutual Friends
-        </p>
-        <div class="hero-visits-badge">
-          👁️ <span data-i18n="footerVisitsLabel">Total Visitors:</span>
-          <strong id="heroVisitsCount">…</strong>
+    <section id="landingView" class="landing-card landing-compact glass v75-landing">
+      <div class="hero-ambient-sparks" aria-hidden="true">
+        <span class="spark-orb s1">💬</span>
+        <span class="spark-orb s2">📹</span>
+        <span class="spark-orb s3">🃏</span>
+        <span class="spark-orb s4">✨</span>
+      </div>
+      <div class="hero-brand v75-hero-brand">
+        <div class="hero-logo-halo">
+          <img src="/assets/logo.jpg" alt="Aghrab Global — Strangers & Friends" class="hero-logo-sm" draggable="false" />
+        </div>
+        <h1 id="heroHeadline" class="hero-shimmer-title" data-i18n="heroHeadline">Meet Strangers Worldwide.. Instantly! ✨</h1>
+        <div class="hero-proof-pills">
+          <span class="proof-pill pill-emerald" data-i18n="heroBadgeFree">⚡ 100% Free</span>
+          <span class="proof-pill pill-cyan" data-i18n="heroBadgeCountries">🌍 150+ Countries</span>
+          <span class="proof-pill pill-violet" data-i18n="heroBadgeSafe">🛡️ Zero-Trace Privacy</span>
+          <span class="proof-pill pill-visits">
+            👁️ <span data-i18n="footerVisitsLabel">Total Visitors:</span>
+            <strong id="heroVisitsCount">…</strong>
+          </span>
         </div>
       </div>
 
@@ -205,6 +216,8 @@
 
       <div class="input-dock">
         <div id="chatEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="Emoji"></div>
+        <div id="chatGifPopover" class="gif-popover hidden" role="dialog" aria-label="Animated GIF Stickers"></div>
+        <div id="chatFxPopover" class="fx-popover hidden" role="dialog" aria-label="Text Font Effects"></div>
         <div id="chatRecBar" class="rec-indicator hidden">
           <span class="rec-dot"></span>
           <span><span data-i18n="recordingVoice">Recording voice:</span> <strong id="chatRecTimer">00:00</strong></span>
@@ -214,6 +227,8 @@
         <form id="chatForm" class="chat-input-bar">
           <div class="media-tools-row">
             <button id="chatEmojiBtn" type="button" class="media-icon-btn" disabled title="Emoji">😊</button>
+            <button id="chatGifBtn" type="button" class="media-icon-btn media-gif-btn" disabled title="Animated GIF Stickers">GIF</button>
+            <button id="chatFxBtn" type="button" class="media-icon-btn media-fx-btn" disabled title="Text Effects">✨</button>
             <button id="chatImgBtn" type="button" class="media-icon-btn" disabled title="Send Image">📷</button>
             <button id="chatAudioFileBtn" type="button" class="media-icon-btn" disabled title="Upload Audio">🎵</button>
             <button id="chatMicBtn" type="button" class="media-icon-btn" disabled title="Record Voice">🎤</button>
@@ -267,6 +282,8 @@
 
       <div class="input-dock">
         <div id="pubEmojiPopover" class="emoji-popover hidden" role="dialog" aria-label="Emoji"></div>
+        <div id="pubGifPopover" class="gif-popover hidden" role="dialog" aria-label="Animated GIF Stickers"></div>
+        <div id="pubFxPopover" class="fx-popover hidden" role="dialog" aria-label="Text Font Effects"></div>
         <div id="pubRecBar" class="rec-indicator hidden">
           <span class="rec-dot"></span>
           <span><span data-i18n="recordingVoice">Recording voice:</span> <strong id="pubRecTimer">00:00</strong></span>
@@ -276,6 +293,8 @@
         <form id="publicChatForm" class="chat-input-bar">
           <div class="media-tools-row">
             <button id="pubEmojiBtn" type="button" class="media-icon-btn" title="Emoji">😊</button>
+            <button id="pubGifBtn" type="button" class="media-icon-btn media-gif-btn" title="Animated GIF Stickers">GIF</button>
+            <button id="pubFxBtn" type="button" class="media-icon-btn media-fx-btn" title="Text Effects">✨</button>
             <button id="pubImgBtn" type="button" class="media-icon-btn" title="Send Image">📷</button>
             <button id="pubAudioFileBtn" type="button" class="media-icon-btn" title="Upload Audio">🎵</button>
             <button id="pubMicBtn" type="button" class="media-icon-btn" title="Record Voice">🎤</button>
@@ -758,13 +777,13 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=7.0"></script>
+  <script src="/js/i18n.js?v=7.5"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
-  <script src="/js/mediaTools.js?v=5.5"></script>
+  <script src="/js/mediaTools.js?v=7.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
   <script src="/js/cardArenaUI.js?v=6.6"></script>
   <script src="/js/videoChatUI.js?v=6.5"></script>
-  <script src="/js/app.js?v=7.0"></script>
+  <script src="/js/app.js?v=7.5"></script>
 </body>
 </html>

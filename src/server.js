@@ -1813,7 +1813,18 @@ function createAppServer() {
       leavePublicRoom(socket);
     });
 
-    socket.on('send_message', (rawText, ack) => {
+    const VALID_TEXT_EFFECTS = new Set(['normal', 'neon', 'fire', 'gold', 'rainbow', 'bounce']);
+    const VALID_STICKER_IDS = new Set([
+      'fire', 'laugh', 'heart', 'party', 'clap', 'cool', 'salute', 'crown',
+      'coffee', 'rose', 'rocket', 'shadda', 'wow', 'music', 'hands', 'gg', 'sparkle', 'broken'
+    ]);
+
+    function sanitizeTextEffect(raw) {
+      const k = String(raw || 'normal').trim().toLowerCase();
+      return VALID_TEXT_EFFECTS.has(k) ? k : 'normal';
+    }
+
+    socket.on('send_message', (payload, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) {
@@ -1825,6 +1836,19 @@ function createAppServer() {
         socket.emit('system_notice', { level: 'warn', text: rate.reason });
         return done({ ok: false, error: rate.reason });
       }
+
+      const isObj = payload && typeof payload === 'object';
+      const stickerId = isObj && payload.stickerId ? String(payload.stickerId).trim().toLowerCase() : null;
+      if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
+        analytics.recordMessage();
+        touchRoomActivity(roomInfo.roomId);
+        const sentAt = Date.now();
+        socket.to(roomInfo.roomId).emit('receive_message', { kind: 'sticker', stickerId, sentAt });
+        return done({ ok: true, kind: 'sticker', stickerId, sentAt });
+      }
+
+      const rawText = isObj ? payload.text : payload;
+      const effect = isObj ? sanitizeTextEffect(payload.effect) : 'normal';
 
       const check = inspectAndSanitizeMessage(rawText, {
         strictPrivacy: roomInfo.strictPrivacy && analytics.settings.piiShieldDefaultEnabled,
@@ -1866,6 +1890,7 @@ function createAppServer() {
 
       socket.to(roomInfo.roomId).emit('receive_message', {
         text: check.cleanedText,
+        effect,
         sentAt
       });
 
@@ -1879,6 +1904,7 @@ function createAppServer() {
       return done({
         ok: true,
         cleanedText: check.cleanedText,
+        effect,
         sentAt
       });
     });
@@ -2185,7 +2211,7 @@ function createAppServer() {
       leavePublicRoom(socket);
     });
 
-    socket.on('public_send_message', (rawText, ack) => {
+    socket.on('public_send_message', (payload, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       const member = publicRoomMembers.get(socket.id);
       if (!member) {
@@ -2199,6 +2225,34 @@ function createAppServer() {
       if (!rate.allowed) {
         return done({ ok: false, error: rate.reason });
       }
+
+      const isObj = payload && typeof payload === 'object';
+      const stickerId = isObj && payload.stickerId ? String(payload.stickerId).trim().toLowerCase() : null;
+      if (stickerId && VALID_STICKER_IDS.has(stickerId)) {
+        analytics.recordMessage();
+        const msg = {
+          id: `pm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          roomKey: member.roomKey,
+          senderSessionId: member.sessionId,
+          nickname: member.nickname,
+          country: member.country,
+          kind: 'sticker',
+          stickerId,
+          sentAt: Date.now()
+        };
+        let history = diwaniyaHistories.get(member.roomKey);
+        if (!history) {
+          history = [];
+          diwaniyaHistories.set(member.roomKey, history);
+        }
+        history.push(msg);
+        if (history.length > MAX_PUBLIC_HISTORY) history.shift();
+        io.to(member.roomChannel).emit('public_receive_message', msg);
+        return done({ ok: true });
+      }
+
+      const rawText = isObj ? payload.text : payload;
+      const effect = isObj ? sanitizeTextEffect(payload.effect) : 'normal';
 
       const check = inspectAndSanitizeMessage(rawText, {
         strictPrivacy: analytics.settings.piiShieldDefaultEnabled,
@@ -2241,6 +2295,7 @@ function createAppServer() {
         nickname: member.nickname,
         country: member.country,
         text: check.cleanedText,
+        effect,
         sentAt: Date.now()
       };
 
