@@ -81,6 +81,31 @@ class CardArenaManager {
     };
   }
 
+  /**
+   * إرجاع الطاولات العامة المفتوحة حالياً التي تنتظر اكتمال المقاعد للانضمام الفوري بضغطة واحدة
+   */
+  getOpenPublicTables() {
+    const open = [];
+    for (const [key, list] of this.queues.entries()) {
+      if (!Array.isArray(list) || list.length === 0) continue;
+      const [gameType, capStr] = key.split(':');
+      const maxPlayers = Number(capStr) === 4 ? 4 : 2;
+      const first = list[0];
+      open.push({
+        queueKey: key,
+        gameType,
+        maxPlayers,
+        filledSeats: list.length,
+        seatsLeft: Math.max(1, maxPlayers - list.length),
+        hostName: (first && first.displayName) || 'Player',
+        hostCountry: (first && first.country) || { code: 'ALL', flag: '🌍', name: 'Global', nameEn: 'Global' },
+        createdAt: (first && first.joinedAt) || Date.now()
+      });
+    }
+    open.sort((a, b) => a.seatsLeft - b.seatsLeft || b.filledSeats - a.filledSeats);
+    return open.slice(0, 10);
+  }
+
   createGameInstance(gameType, seatsSocketIds, prevGame = null) {
     if (gameType === 'latsh') {
       return createLatshGame(seatsSocketIds, prevGame);

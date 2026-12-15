@@ -218,6 +218,7 @@
           ref.status.className = 'game-status win';
           ref.status.textContent = '🎉 مبروك! أنت الفائز في إكس أو!';
           if (window.ChatAudio) window.ChatAudio.playWin();
+          this.appendVictoryShareBtn(ref.status, '❌ إكس أو (Tic-Tac-Toe)', '');
         } else {
           ref.status.className = 'game-status lose';
           ref.status.textContent = '😅 فاز الطرف الآخر! جرب جولة جديدة.';
@@ -390,6 +391,7 @@
               ? '🏆 فزت بالمباراة! استسلم الطرف الآخر.'
               : '👑 كش مات! أنت الفائز في الشطرنج!';
           if (window.ChatAudio) window.ChatAudio.playWin();
+          this.appendVictoryShareBtn(ref.status, '♟️ الشطرنج (Chess)', data.winReason === 'resign' ? 'فوز بالاستسلام' : '👑 كش مات!');
         } else {
           ref.status.className = 'game-status lose';
           ref.status.textContent =
@@ -579,6 +581,7 @@
           ref.status.className = 'game-status win';
           ref.status.textContent = `🏆 مبروك الفوز بالشدّة! نتيجتك: ${data.yourScore} نقطة | الغريب: ${data.partnerScore} نقطة`;
           if (window.ChatAudio) window.ChatAudio.playWin();
+          this.appendVictoryShareBtn(ref.status, '🃏 باصرة (Basra)', `${data.yourScore} — ${data.partnerScore}`);
         } else {
           ref.status.className = 'game-status lose';
           ref.status.textContent = `😅 فاز الغريب بالشدّة! نتيجتك: ${data.yourScore} | الغريب: ${data.partnerScore}`;
@@ -590,6 +593,20 @@
           : '⏳ بانتظار ورقة الطرف الآخر...';
         if (window.ChatAudio) window.ChatAudio.playGameMove();
       }
+    }
+
+    appendVictoryShareBtn(statusEl, gameName, scoreText) {
+      if (!statusEl || !window.AghrabGrowth) return;
+      const parent = statusEl.parentElement;
+      if (!parent || parent.querySelector('.victory-share-inline-btn')) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'victory-share-inline-btn';
+      btn.textContent = window.I18n ? window.I18n.t('shareWinBtn') : '📸 شارك فوزك';
+      btn.addEventListener('click', () => {
+        window.AghrabGrowth.shareVictoryCard({ gameName, scoreText });
+      });
+      parent.appendChild(btn);
     }
   }
 

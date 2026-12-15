@@ -4840,3 +4840,173 @@ html[dir="ltr"] .report-reason-btn {
     height: 30px;
   }
 }
+
+/* =========================================================================
+   v8.5: VIRAL GROWTH ENGINE (REFERRALS, WHATSAPP SHARE, OPEN TABLES, VICTORY CARD)
+   ========================================================================= */
+.referral-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.58);
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.24), rgba(244, 63, 94, 0.24), rgba(147, 51, 234, 0.24));
+  color: #fef08a;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.24);
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+.referral-cta-btn:hover {
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.14);
+}
+
+.ref-stats-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  margin-bottom: 10px;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+}
+.ref-count-num {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: #fde047;
+}
+.ref-tier-badge {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(147, 51, 234, 0.18);
+  border: 1px solid rgba(192, 132, 252, 0.42);
+  color: #f3e8ff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-align: center;
+  margin-bottom: 10px;
+}
+.ref-tier-badge.is-ambassador {
+  background: linear-gradient(120deg, rgba(245, 158, 11, 0.28), rgba(234, 179, 8, 0.24));
+  border-color: rgba(250, 204, 21, 0.72);
+  color: #fef08a;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.28);
+}
+.ref-link-input {
+  direction: ltr;
+  text-align: center;
+  font-size: 0.8rem;
+  margin-bottom: 12px;
+}
+.ref-share-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.wa-share-btn {
+  background: linear-gradient(135deg, #16a34a, #22c55e) !important;
+  border: 1px solid rgba(134, 239, 172, 0.55) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+}
+.wa-share-btn:hover {
+  filter: brightness(1.1);
+}
+.tg-share-btn {
+  background: linear-gradient(135deg, #0284c7, #38bdf8) !important;
+  border: 1px solid rgba(186, 230, 253, 0.55) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+}
+.ctrl-victory {
+  background: linear-gradient(125deg, #f59e0b, #f43f5e, #9333ea) !important;
+  border: 1px solid rgba(254, 240, 138, 0.65) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+  box-shadow: 0 4px 16px rgba(244, 63, 94, 0.42);
+}
+
+/* قائمة طاولات الشدّة المفتوحة الآن */
+.open-tables-box {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(244, 63, 94, 0.14), rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(251, 113, 133, 0.42);
+}
+.open-tables-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+.open-tables-empty {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+.open-table-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(251, 113, 133, 0.35);
+}
+.open-table-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.open-table-info strong {
+  font-size: 0.84rem;
+  color: #ffffff;
+}
+.open-table-info span {
+  font-size: 0.74rem;
+  color: #fda4af;
+  font-weight: 700;
+}
+.open-table-join-btn {
+  flex-shrink: 0;
+  padding: 6px 12px !important;
+  font-size: 0.78rem !important;
+}
+
+/* بطاقة الفوز الفيروسية */
+.victory-preview-img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 16px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  margin-bottom: 12px;
+  display: block;
+}
+.victory-share-inline-btn {
+  margin-top: 8px;
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(254, 240, 138, 0.6);
+  background: linear-gradient(120deg, #f59e0b, #f43f5e, #9333ea);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(244, 63, 94, 0.35);
+}
+.victory-share-inline-btn:hover {
+  filter: brightness(1.1);
+}

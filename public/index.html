@@ -3,18 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Aghrab Global (Strangers & Friends) — Worldwide random chat, 7 live games (Chess & Cards), country lounges for every nation, and mutual-consent friends re-messaging." />
+  <meta name="description" content="أغراب بس أحباب (Aghrab Global) — دردشة عشوائية مجانية حول العالم بدون تسجيل، دردشة فيديو مباشرة P2P (+18)، شدّة رباعي وثنائي (لطش، بناكل، باصرة) مع رابط دعوة، وديوانيات لكل دول العالم." />
+  <meta name="keywords" content="أغراب بس أحباب, دردشة عشوائية, شات عشوائي بدون تسجيل, شدة أونلاين, لطش, بناكل, باصرة, دردشة فيديو عشوائية, ديوانيات عربية, شات كتابي مجاني, Aghrab Global, random chat, free video chat, online Shadda card game, Tarneeb, Hand Rummy" />
+  <meta name="robots" content="index, follow, max-image-preview:large" />
   <meta name="author" content="Moath Mubarak" />
   <meta name="copyright" content="© 2026 Aghrab Global (Strangers & Friends) — Developed by Moath Mubarak" />
   <meta name="theme-color" content="#0b101d" />
-  <title>Aghrab Global | Strangers &amp; Friends — Worldwide Chat &amp; Games</title>
+  <link rel="canonical" href="https://aghrab-bas-ahbab.onrender.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="أغراب بس أحباب | Aghrab Global" />
+  <meta property="og:url" content="https://aghrab-bas-ahbab.onrender.com/" />
+  <meta property="og:title" content="أغراب بس أحباب 🔥 دردشة عشوائية • فيديو مباشر (+18) • شدّة رباعي • ديوانيات العالم" />
+  <meta property="og:description" content="التقِ بغرباء من 150+ دولة بلحظة ومجاناً 100%! دردشة عشوائية مع 7 ألعاب، شدّة رباعي (لطش • بناكل • باصرة) برابط دعوة، دردشة فيديو آمنة، وملصقات GIF ومؤثرات نيون." />
+  <meta property="og:image" content="https://aghrab-bas-ahbab.onrender.com/assets/og-cover.jpg" />
+  <meta property="og:image:alt" content="أغراب بس أحباب | Aghrab Global — Random Chat, Video & Shadda" />
+  <meta property="og:locale" content="ar_JO" />
+  <meta property="og:locale:alternate" content="en_US" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="أغراب بس أحباب | Aghrab Global — Random Chat, Video & Shadda" />
+  <meta name="twitter:description" content="100% Free worldwide random chat, 4-player Shadda (Latsh, Pinakol, Basra), live P2P Video (+18), and Country Lounges." />
+  <meta name="twitter:image" content="https://aghrab-bas-ahbab.onrender.com/assets/og-cover.jpg" />
+  <title>أغراب بس أحباب | Aghrab Global — دردشة عشوائية • فيديو • شدّة رباعي</title>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "أغراب بس أحباب | Aghrab Global",
+    "alternateName": "Strangers & Friends",
+    "url": "https://aghrab-bas-ahbab.onrender.com/",
+    "image": "https://aghrab-bas-ahbab.onrender.com/assets/og-cover.jpg",
+    "applicationCategory": "SocialNetworkingApplication",
+    "operatingSystem": "Web, Android",
+    "inLanguage": ["ar", "en"],
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Moath Mubarak" },
+    "description": "Free worldwide random chat, live 18+ P2P video chat, 4-player Shadda card games (Latsh, Pinakol, Basra) with invite links, and live country lounges."
+  }
+  </script>
   <link rel="icon" type="image/png" href="/assets/favicon.png" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/assets/logo-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=8.3" />
+  <link rel="stylesheet" href="/css/style.css?v=8.5" />
 </head>
 <body>
   <canvas id="heroParticlesCanvas" class="hero-particles-canvas" aria-hidden="true"></canvas>
@@ -182,6 +215,7 @@
       </div>
 
       <div class="v7-install-bar">
+        <button id="openReferralModalBtn" type="button" class="referral-cta-btn" data-i18n="inviteFriendsBtn">🎁 Invite Friends &amp; Earn 👑</button>
         <button id="pwaInstallBtn" type="button" class="pwa-install-btn hidden" data-i18n="pwaInstallBtn">📲 Install App (Home Screen)</button>
         <a href="/downloads/aghrab-bas-ahbab.apk" download="aghrab-bas-ahbab.apk" class="apk-inline-link" data-i18n="apkInlineLink">📲 Download Android App (APK)</a>
       </div>
@@ -296,6 +330,9 @@
 
         <div class="chat-controls">
           <select id="diwaniyaSwitchSelect" class="diwaniya-switch-select" aria-label="Switch Lounge"></select>
+          <button id="publicInviteFriendBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="loungeInviteBtn">
+            🎁 Invite Friend
+          </button>
           <button id="switchToRandomBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="btnSwitchRandom">
             💬 1-on-1 Chat
           </button>
@@ -350,6 +387,7 @@
         </div>
         <div class="card-arena-score-pill" id="cardArenaScorePill">0 — 0</div>
         <div class="card-arena-actions">
+          <button id="cardShareVictoryBtn" type="button" class="ctrl-btn ctrl-victory hidden" data-i18n="shareWinBtn">📸 Share Win</button>
           <button id="cardKeepInTouchBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="btnKeepInTouch">🤝 Keep in Touch</button>
           <button id="cardRematchBtn" type="button" class="ctrl-btn ctrl-warn hidden" data-i18n="cardRematch">🔄 Next Round</button>
           <button id="cardLeaveBtn" type="button" class="ctrl-btn ctrl-ghost" data-i18n="cardLeaveTable">🚪 Leave</button>
@@ -366,6 +404,7 @@
             <p class="invite-link-hint" data-i18n="inviteLinkHint">Share this link with friends — the game starts automatically as soon as all seats are filled!</p>
             <input id="cardInviteLinkInput" type="text" readonly class="input-control" />
             <div class="invite-link-btns">
+              <button id="whatsappCardInviteBtn" type="button" class="ctrl-btn wa-share-btn" data-i18n="waInviteTableBtn">💬 WhatsApp Invite</button>
               <button id="copyCardInviteLinkBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="copyInviteLinkBtn">📋 Copy Invite Link</button>
               <button id="shareCardInviteLinkBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="shareInviteLinkBtn">📲 Share Link</button>
             </div>
@@ -483,6 +522,14 @@
         <button type="button" class="card-mode-btn active" data-max-players="4" data-i18n="players4Btn">👥👥 4 Players (Full Table)</button>
         <button type="button" class="card-mode-btn" data-max-players="2" data-i18n="players2Btn">👥 2 Players (Fast)</button>
       </div>
+      <div id="openCardTablesBox" class="open-tables-box">
+        <div class="saved-rooms-head">
+          <strong data-i18n="openTablesTitle">🔥 Open Tables Right Now (1-Click Join)</strong>
+          <span id="openTablesCountPill" class="saved-rooms-pill">0</span>
+        </div>
+        <div id="openCardTablesList" class="open-tables-list"></div>
+      </div>
+
       <div id="savedCardRoomsBox" class="saved-rooms-box">
         <div class="saved-rooms-head">
           <strong data-i18n="savedRoomsTitle">📌 Your Saved Rooms (Same Group)</strong>
@@ -803,15 +850,55 @@
     </div>
   </div>
 
+  <!-- Viral Invite & Ambassador Share Modal -->
+  <div id="shareReferralModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="refModalTitle">
+    <div class="modal-card modal-sm glass">
+      <div class="modal-header">
+        <h3 id="refModalTitle" data-i18n="refModalTitle">🎁 Invite Friends &amp; Earn 👑 Ambassador</h3>
+        <button id="closeShareReferralBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc" data-i18n="refModalDesc">Share your personal invite link on WhatsApp or Telegram — bring 3 friends and unlock the Official 👑 Aghrab Ambassador badge!</p>
+      <div class="ref-stats-strip">
+        <span data-i18n="refInvitedLabel">Friends invited via your link:</span>
+        <strong id="refInvitedCount" class="ref-count-num">0</strong>
+      </div>
+      <div id="refTierBadge" class="ref-tier-badge"></div>
+      <input id="refLinkInput" type="text" readonly class="input-control ref-link-input" />
+      <div class="ref-share-grid">
+        <button id="waShareRefBtn" type="button" class="ctrl-btn wa-share-btn" data-i18n="refWaBtn">💬 Share on WhatsApp</button>
+        <button id="tgShareRefBtn" type="button" class="ctrl-btn tg-share-btn" data-i18n="refTgBtn">✈️ Share on Telegram</button>
+        <button id="copyRefLinkBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="refCopyBtn">📋 Copy Invite Link</button>
+        <button id="nativeShareRefBtn" type="button" class="ctrl-btn ctrl-warn" data-i18n="refNativeBtn">📲 More Apps</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Viral Victory Card Preview & Share Modal -->
+  <div id="victoryCardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victoryModalTitle">
+    <div class="modal-card modal-sm glass">
+      <div class="modal-header">
+        <h3 id="victoryModalTitle" data-i18n="victoryModalTitle">🏆 Share Your Victory Card!</h3>
+        <button id="closeVictoryCardBtn" type="button" class="modal-close" aria-label="Close">✕</button>
+      </div>
+      <img id="victoryCardPreviewImg" src="" alt="Victory Card" class="victory-preview-img" />
+      <div class="ref-share-grid">
+        <button id="victoryShareNativeBtn" type="button" class="ctrl-btn ctrl-victory" data-i18n="victoryShareImgBtn">📲 Share Image / Story</button>
+        <button id="victoryShareWaBtn" type="button" class="ctrl-btn wa-share-btn" data-i18n="victoryWaChallengeBtn">💬 WhatsApp Challenge</button>
+        <button id="victoryDownloadBtn" type="button" class="ctrl-btn ctrl-match" data-i18n="victoryDownloadBtn">⬇️ Save Image (PNG)</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=8.3"></script>
+  <script src="/js/i18n.js?v=8.5"></script>
   <script src="/js/heroFx.js?v=8.0"></script>
+  <script src="/js/growthUI.js?v=8.5"></script>
   <script src="/js/audio.js?v=5.5"></script>
-  <script src="/js/gamesUI.js?v=5.5"></script>
+  <script src="/js/gamesUI.js?v=8.5"></script>
   <script src="/js/mediaTools.js?v=7.5"></script>
   <script src="/js/friendsUI.js?v=5.5"></script>
-  <script src="/js/cardArenaUI.js?v=6.6"></script>
+  <script src="/js/cardArenaUI.js?v=8.5"></script>
   <script src="/js/videoChatUI.js?v=6.5"></script>
-  <script src="/js/app.js?v=7.5"></script>
+  <script src="/js/app.js?v=8.5"></script>
 </body>
 </html>

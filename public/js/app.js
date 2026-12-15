@@ -745,7 +745,7 @@
       }
     });
 
-    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, videoRoomsCount, videoUsersCount, totalVisits }) => {
+    socket.on('platform_stats', ({ online, waiting, activeRooms, publicRoomCount, diwaniyaCounts, cardArenaCounts, cardOpenTables, videoRoomsCount, videoUsersCount, totalVisits }) => {
       if (typeof online === 'number') {
         state.liveStats.online = online;
         dom.onlineCount.textContent = String(online);
@@ -753,8 +753,9 @@
       if (typeof totalVisits === 'number') {
         applyTotalVisitsMonotonic(totalVisits);
       }
-      if (cardArenaCtrl && cardArenaCounts) {
-        cardArenaCtrl.updateArenaCounts(cardArenaCounts);
+      if (cardArenaCtrl) {
+        if (cardArenaCounts) cardArenaCtrl.updateArenaCounts(cardArenaCounts);
+        if (Array.isArray(cardOpenTables)) cardArenaCtrl.updateOpenTables(cardOpenTables);
       }
       if (videoChatCtrl) {
         const vCount = typeof videoUsersCount === 'number' ? videoUsersCount : (typeof videoRoomsCount === 'number' ? videoRoomsCount * 2 : null);

@@ -664,3 +664,75 @@ test('AccountsStore saves, scores, lists, and backs up persistent Shadda rooms f
     store.destroy();
   }
 });
+
+test('Growth Engine tracks deduplicated referrals, exposes open Shadda tables, and serves SEO files', async () => {
+  const { CardArenaManager } = require('../src/games/cardArena');
+  const { AnalyticsStore } = require('../src/analytics/store');
+
+  // 1. Referral dedupe & Ambassador tier upgrade
+  const analytics = new AnalyticsStore();
+  try {
+    const code = `TEST${Date.now().toString(36).slice(-4).toUpperCase()}`;
+    const r1 = analytics.recordReferralVisit(code, 'iphash_a');
+    assert.equal(r1.ok, true);
+    assert.equal(r1.counted, true);
+    assert.equal(r1.count, 1);
+    assert.equal(r1.tier, 'active');
+
+    // Same IP same day must NOT double-count
+    const r1Dup = analytics.recordReferralVisit(code, 'iphash_a');
+    assert.equal(r1Dup.counted, false);
+    assert.equal(r1Dup.count, 1);
+
+    analytics.recordReferralVisit(code, 'iphash_b');
+    const r3 = analytics.recordReferralVisit(code, 'iphash_c');
+    assert.equal(r3.count, 3);
+    assert.equal(r3.tier, 'ambassador');
+  } finally {
+    analytics.destroy();
+  }
+
+  // 2. Open Shadda tables listing
+  const arena = new CardArenaManager();
+  arena.enqueueOrMatch('latsh', 4, {
+    socketId: 'sock_1',
+    displayName: 'HostOne',
+    country: { code: 'JO', flag: '🇯🇴', name: 'الأردن', nameEn: 'Jordan' }
+  });
+  const open = arena.getOpenPublicTables();
+  assert.equal(open.length, 1);
+  assert.equal(open[0].gameType, 'latsh');
+  assert.equal(open[0].filledSeats, 1);
+  assert.equal(open[0].seatsLeft, 3);
+
+  // 3. HTTP check for /api/referral/track, /api/card-rooms/open, /robots.txt, /sitemap.xml
+  const { createAppServer } = require('../src/server');
+  const instance = createAppServer();
+  await new Promise((resolve) => instance.server.listen(0, '127.0.0.1', resolve));
+  const { port } = instance.server.address();
+  try {
+    const [robotsRes, sitemapRes, openRes, refRes] = await Promise.all([
+      fetch(`http://127.0.0.1:${port}/robots.txt`),
+      fetch(`http://127.0.0.1:${port}/sitemap.xml`),
+      fetch(`http://127.0.0.1:${port}/api/card-rooms/open`),
+      fetch(`http://127.0.0.1:${port}/api/referral/track`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'AGHGROW1' })
+      })
+    ]);
+    assert.equal(robotsRes.status, 200);
+    assert.match(await robotsRes.text(), /Sitemap:/);
+    assert.equal(sitemapRes.status, 200);
+    assert.match(await sitemapRes.text(), /<urlset/);
+    assert.equal(openRes.status, 200);
+    const openJson = await openRes.json();
+    assert.equal(openJson.ok, true);
+    assert.ok(Array.isArray(openJson.tables));
+    assert.equal(refRes.status, 200);
+    const refJson = await refRes.json();
+    assert.equal(refJson.ok, true);
+  } finally {
+    await instance.close();
+  }
+});

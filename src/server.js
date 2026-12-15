@@ -262,6 +262,31 @@ function createAppServer() {
     res.json({ ok: true, leaders });
   });
 
+  // نقاط محرّك الدعوات الفيروسية (?ref=CODE) + قائمة طاولات الشدّة المفتوحة الآن
+  app.post('/api/referral/track', configHttpLimiter, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const code = req.body && req.body.code;
+    const rawIp = extractClientIp(req);
+    const ipHash = hashClientIp(rawIp);
+    const result = analytics.recordReferralVisit(code, ipHash);
+    if (!result.ok) {
+      return res.status(400).json({ ok: false, error: 'Invalid referral code' });
+    }
+    return res.json(result);
+  });
+
+  app.get('/api/referral/stats', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const code = req.query && req.query.code;
+    const stats = analytics.getReferralStats(code);
+    return res.json({ ok: true, ...stats });
+  });
+
+  app.get('/api/card-rooms/open', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ ok: true, tables: cardArena.getOpenPublicTables() });
+  });
+
   // إعدادات آمنة للعميل + تسجيل الزيارة (بدون IP خام) + إصدار رمز مصافحة موقّع + كشف الدولة حصراً من الـ IP
   app.get('/api/config', configHttpLimiter, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -298,6 +323,7 @@ function createAppServer() {
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
+      cardOpenTables: cardArena.getOpenPublicTables(),
       videoRoomsCount: videoRooms.size,
       videoUsersCount: getVideoLiveUsersCount(),
       totalVisits: analytics.getTotalVisitsSinceLaunch()
@@ -972,6 +998,7 @@ function createAppServer() {
       publicRoomCount: publicRoomMembers.size,
       diwaniyaCounts: getDiwaniyaCounts(),
       cardArenaCounts: cardArena.getQueueCounts(),
+      cardOpenTables: cardArena.getOpenPublicTables(),
       videoRoomsCount: videoRooms.size,
       videoUsersCount: getVideoLiveUsersCount(excludeSocketId),
       totalVisits: analytics.getTotalVisitsSinceLaunch()

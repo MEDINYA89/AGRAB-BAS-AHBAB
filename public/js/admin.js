@@ -77,6 +77,7 @@
 
     statVisits: document.getElementById('statVisits'),
     statUnique: document.getElementById('statUnique'),
+    statReferrals: document.getElementById('statReferrals'),
     statAllTimeVisits: document.getElementById('statAllTimeVisits'),
     dailyHistoryBody: document.getElementById('dailyHistoryBody'),
     dailyHistoryHint: document.getElementById('dailyHistoryHint'),
@@ -262,6 +263,9 @@
     const t = report.totals;
     dom.statVisits.textContent = String(t.visits);
     dom.statUnique.textContent = String(t.uniqueVisitors);
+    if (dom.statReferrals) {
+      dom.statReferrals.textContent = String(t.referralVisits || 0);
+    }
     if (dom.statAllTimeVisits) {
       const allTimeVal = Number(report.totalVisitsAllTime ?? t.visits) || 0;
       dom.statAllTimeVisits.textContent = allTimeVal.toLocaleString();

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /moath-portal-84k9
+Disallow: /admin
+
+Sitemap: https://aghrab-bas-ahbab.onrender.com/sitemap.xml

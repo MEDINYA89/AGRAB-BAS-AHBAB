@@ -20,6 +20,7 @@
       pendingSavedRoomCode: null,
       savedRooms: [],
       savedRoomsAuth: false,
+      openTables: [],
       activeInviteCode: null,
       urlInviteHandled: false
     };
@@ -36,6 +37,7 @@
       cardArenaOpponentLabel: document.getElementById('cardArenaOpponentLabel'),
       cardArenaScorePill: document.getElementById('cardArenaScorePill'),
       cardKeepInTouchBtn: document.getElementById('cardKeepInTouchBtn'),
+      cardShareVictoryBtn: document.getElementById('cardShareVictoryBtn'),
       cardRematchBtn: document.getElementById('cardRematchBtn'),
       cardLeaveBtn: document.getElementById('cardLeaveBtn'),
 
@@ -44,6 +46,7 @@
       cardWaitingSeatsList: document.getElementById('cardWaitingSeatsList'),
       cardInviteLinkBox: document.getElementById('cardInviteLinkBox'),
       cardInviteLinkInput: document.getElementById('cardInviteLinkInput'),
+      whatsappCardInviteBtn: document.getElementById('whatsappCardInviteBtn'),
       copyCardInviteLinkBtn: document.getElementById('copyCardInviteLinkBtn'),
       shareCardInviteLinkBtn: document.getElementById('shareCardInviteLinkBtn'),
 
@@ -73,7 +76,10 @@
       savedRoomsCountPill: document.getElementById('savedRoomsCountPill'),
       savedCardRoomsGuestHint: document.getElementById('savedCardRoomsGuestHint'),
       savedRoomsSignInBtn: document.getElementById('savedRoomsSignInBtn'),
-      savedCardRoomsList: document.getElementById('savedCardRoomsList')
+      savedCardRoomsList: document.getElementById('savedCardRoomsList'),
+      openCardTablesBox: document.getElementById('openCardTablesBox'),
+      openTablesCountPill: document.getElementById('openTablesCountPill'),
+      openCardTablesList: document.getElementById('openCardTablesList')
     };
 
     function t(key, vars) {
@@ -293,6 +299,9 @@
 
       const roundEnded = g.phase === 'round_over';
       dom.cardRematchBtn.classList.toggle('hidden', !roundEnded);
+      if (dom.cardShareVictoryBtn) {
+        dom.cardShareVictoryBtn.classList.toggle('hidden', !(roundEnded && g.roundWinner === 'you'));
+      }
       if (!roundEnded) {
         dom.cardRematchBtn.disabled = false;
         dom.cardRematchBtn.textContent = t('cardRematch');
@@ -687,6 +696,71 @@
       });
     }
 
+    function renderOpenTables() {
+      if (!dom.openCardTablesList) return;
+      const list = Array.isArray(state.openTables) ? state.openTables : [];
+      if (dom.openTablesCountPill) dom.openTablesCountPill.textContent = String(list.length);
+      dom.openCardTablesList.replaceChildren();
+      if (!list.length) {
+        const empty = document.createElement('p');
+        empty.className = 'open-tables-empty';
+        empty.textContent = t('openTablesEmpty');
+        dom.openCardTablesList.appendChild(empty);
+        return;
+      }
+      list.forEach((tbl) => {
+        const row = document.createElement('div');
+        row.className = 'open-table-row';
+
+        const info = document.createElement('div');
+        info.className = 'open-table-info';
+        const flag = (tbl.hostCountry && tbl.hostCountry.flag) || '🌍';
+        const title = document.createElement('strong');
+        title.textContent = `${gameDisplayName(tbl.gameType, tbl.maxPlayers)}`;
+        const meta = document.createElement('span');
+        meta.textContent = isAr()
+          ? `${flag} ${tbl.filledSeats}/${tbl.maxPlayers} مقاعد • ينقص ${tbl.seatsLeft} فقط!`
+          : `${flag} ${tbl.filledSeats}/${tbl.maxPlayers} seats • Needs ${tbl.seatsLeft} more!`;
+        info.appendChild(title);
+        info.appendChild(meta);
+
+        const joinBtn = document.createElement('button');
+        joinBtn.type = 'button';
+        joinBtn.className = 'ctrl-btn ctrl-warn open-table-join-btn';
+        joinBtn.textContent = t('openTablesJoinBtn');
+        joinBtn.addEventListener('click', () => {
+          state.selectedMaxPlayers = tbl.maxPlayers;
+          if (dom.cardLobbyModal) dom.cardLobbyModal.classList.add('hidden');
+          joinQueue(tbl.gameType, tbl.maxPlayers);
+        });
+
+        row.appendChild(info);
+        row.appendChild(joinBtn);
+        dom.openCardTablesList.appendChild(row);
+      });
+    }
+
+    function updateOpenTables(tables) {
+      if (Array.isArray(tables)) {
+        state.openTables = tables;
+        renderOpenTables();
+      }
+    }
+
+    async function loadOpenTables() {
+      try {
+        const res = await fetch('/api/card-rooms/open', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && Array.isArray(data.tables)) {
+          state.openTables = data.tables;
+          renderOpenTables();
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     async function loadSavedRooms() {
       try {
         const res = await fetch('/api/card-rooms/mine', { credentials: 'same-origin', cache: 'no-store' });
@@ -867,6 +941,7 @@
     if (dom.openCardLobbyBtn) {
       dom.openCardLobbyBtn.addEventListener('click', () => {
         dom.cardLobbyModal.classList.remove('hidden');
+        loadOpenTables();
         loadSavedRooms();
       });
     }
@@ -979,6 +1054,31 @@
       });
     }
 
+    if (dom.cardShareVictoryBtn) {
+      dom.cardShareVictoryBtn.addEventListener('click', () => {
+        if (!window.AghrabGrowth || !state.tableData) return;
+        const gName = gameDisplayName(state.tableData.gameType, state.tableData.maxPlayers);
+        const scoreText = dom.cardArenaScorePill ? dom.cardArenaScorePill.textContent : '';
+        window.AghrabGrowth.shareVictoryCard({ gameName: gName, scoreText });
+      });
+    }
+
+    if (dom.whatsappCardInviteBtn) {
+      dom.whatsappCardInviteBtn.addEventListener('click', () => {
+        const url = dom.cardInviteLinkInput ? dom.cardInviteLinkInput.value : '';
+        if (!url || !window.AghrabGrowth) return;
+        const gName = state.waitingData
+          ? gameDisplayName(state.waitingData.gameType, state.waitingData.maxPlayers)
+          : isAr()
+            ? 'شدّة'
+            : 'Shadda';
+        const msg = isAr()
+          ? `🃏 تعال العب معنا ${gName} أونلاين الآن على «أغراب بس أحباب» بدون تسجيل!\nاضغط الرابط للانضمام لطاولتنا فوراً:\n${url}`
+          : `🃏 Join my ${gName} table live on Aghrab Global (Free, No Sign-up)!\nTap to sit at our table:\n${url}`;
+        window.AghrabGrowth.shareWhatsApp(msg);
+      });
+    }
+
     if (dom.cardKeepInTouchBtn) {
       dom.cardKeepInTouchBtn.addEventListener('click', () => {
         const socket = getSocket();
@@ -1052,6 +1152,7 @@
 
     if (window.I18n) {
       window.I18n.onChange(() => {
+        renderOpenTables();
         if (state.inArena && state.tableData) {
           renderTable();
           updateMutualBtn(!dom.cardKeepInTouchBtn.disabled || state.mutualStatus !== 'idle');
@@ -1064,6 +1165,8 @@
     return {
       wireSocketEvents,
       updateArenaCounts,
+      updateOpenTables,
+      loadOpenTables,
       leaveArenaToHome,
       checkUrlInviteOnConnect,
       isInArena: () => state.inArena

@@ -20,6 +20,7 @@ function createEmptyDay(dayKey) {
     date: dayKey,
     visits: 0,
     uniqueVisitors: 0,
+    referralVisits: 0,
     matches: 0,
     messages: 0,
     games: 0,
@@ -47,6 +48,8 @@ class AnalyticsStore {
   constructor() {
     this.days = {}; // dayKey -> day stats
     this.dailyVisitorHashes = new Map(); // dayKey -> Set(ipHash) (في الذاكرة فقط ولا يُحفظ على القرص)
+    this.dailyReferralDedupe = new Map(); // dayKey -> Set(code:ipHash) لمنع التكرار الوهمي للدعوات
+    this.referrers = {}; // code -> { count, lastSeenAt }
     this.incidentLog = []; // آخر 150 حدث أمني/بلاغ بدون أي نصوص رسائل
     this.settings = {
       profanityFilterEnabled: true,
@@ -88,6 +91,9 @@ class AnalyticsStore {
       if (raw && typeof raw.settings === 'object') {
         this.settings = { ...this.settings, ...raw.settings };
       }
+      if (raw && raw.referrers && typeof raw.referrers === 'object' && !Array.isArray(raw.referrers)) {
+        this.referrers = raw.referrers;
+      }
     } catch {
       // في حال عدم إمكانية القراءة، نبدأ بذاكرة نظيفة
     }
@@ -121,6 +127,7 @@ class AnalyticsStore {
         {
           updatedAt: new Date().toISOString(),
           days: this.days,
+          referrers: this.referrers,
           incidentLog: this.incidentLog.slice(0, 150),
           settings: this.settings
         },
@@ -161,6 +168,59 @@ class AnalyticsStore {
     const code = String(countryCode || 'ALL').toUpperCase();
     day.countries[code] = (day.countries[code] || 0) + 1;
     this.scheduleSave();
+  }
+
+  recordReferralVisit(rawCode, ipHash) {
+    const clean = String(rawCode || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 20);
+    if (clean.length < 4) {
+      return { ok: false, counted: false, code: '', count: 0, tier: 'starter' };
+    }
+    const code = clean.toUpperCase();
+    const day = this.ensureToday();
+    let dedupe = this.dailyReferralDedupe.get(day.date);
+    if (!dedupe) {
+      this.dailyReferralDedupe.clear();
+      dedupe = new Set();
+      this.dailyReferralDedupe.set(day.date, dedupe);
+    }
+    const dedupeKey = `${code}:${ipHash || 'anon'}`;
+    let counted = false;
+    if (!dedupe.has(dedupeKey)) {
+      dedupe.add(dedupeKey);
+      counted = true;
+      day.referralVisits = (day.referralVisits || 0) + 1;
+      const cur = this.referrers[code] || { count: 0, lastSeenAt: null };
+      cur.count = (Number(cur.count) || 0) + 1;
+      cur.lastSeenAt = new Date().toISOString();
+      this.referrers[code] = cur;
+
+      // تقليص عدد رموز الدعوة المحفوظة عند تجاوز 500 رمز لحماية الذاكرة
+      const keys = Object.keys(this.referrers);
+      if (keys.length > 500) {
+        keys.sort((a, b) => (this.referrers[b].count || 0) - (this.referrers[a].count || 0));
+        for (const dropKey of keys.slice(450)) {
+          delete this.referrers[dropKey];
+        }
+      }
+      this.scheduleSave();
+    }
+    const stats = this.getReferralStats(code);
+    return { ok: true, counted, ...stats };
+  }
+
+  getReferralStats(rawCode) {
+    const code = String(rawCode || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '')
+      .slice(0, 20)
+      .toUpperCase();
+    const entry = code ? this.referrers[code] : null;
+    const count = entry ? Number(entry.count) || 0 : 0;
+    const tier = count >= 3 ? 'ambassador' : count >= 1 ? 'active' : 'starter';
+    return { code, count, tier };
   }
 
   recordCountryActivity(countryCode) {
@@ -335,6 +395,7 @@ class AnalyticsStore {
     const totals = {
       visits: 0,
       uniqueVisitors: 0,
+      referralVisits: 0,
       matches: 0,
       messages: 0,
       games: 0,
@@ -365,6 +426,7 @@ class AnalyticsStore {
       const d = this.days[key];
       totals.visits += d.visits || 0;
       totals.uniqueVisitors += d.uniqueVisitors || 0;
+      totals.referralVisits += d.referralVisits || 0;
       totals.matches += d.matches || 0;
       totals.messages += d.messages || 0;
       totals.games += d.games || 0;
@@ -433,6 +495,7 @@ class AnalyticsStore {
         date: k,
         visits: d.visits || 0,
         uniqueVisitors: d.uniqueVisitors || 0,
+        referralVisits: d.referralVisits || 0,
         matches: d.matches || 0,
         messages: d.messages || 0,
         games: d.games || 0,
@@ -441,10 +504,17 @@ class AnalyticsStore {
       };
     });
 
+    const topReferrers = Object.entries(this.referrers || {})
+      .map(([code, meta]) => ({ code, count: Number(meta && meta.count) || 0, lastSeenAt: (meta && meta.lastSeenAt) || null }))
+      .filter((x) => x.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10);
+
     return {
       period,
       totals,
       totalVisitsAllTime: this.getTotalVisitsSinceLaunch(),
+      topReferrers,
       countries,
       gameBreakdown,
       timeline,
@@ -465,6 +535,7 @@ class AnalyticsStore {
       version: '4.0',
       exportedAt: new Date().toISOString(),
       days: this.days,
+      referrers: this.referrers,
       settings: this.settings,
       incidentLog: this.incidentLog.slice(0, 150)
     };
@@ -476,6 +547,9 @@ class AnalyticsStore {
     }
     if (payload.days && typeof payload.days === 'object' && !Array.isArray(payload.days)) {
       this.days = { ...this.days, ...payload.days };
+    }
+    if (payload.referrers && typeof payload.referrers === 'object' && !Array.isArray(payload.referrers)) {
+      this.referrers = { ...this.referrers, ...payload.referrers };
     }
     if (payload.settings && typeof payload.settings === 'object') {
       this.updateSettings(payload.settings);
