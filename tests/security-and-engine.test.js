@@ -309,12 +309,12 @@ test('HTTP server exposes /health, /api/config, and strict Helmet CSP headers wi
     assert.equal(statusBody.appUpdate.forceUpdate, true);
     assert.equal(statusBody.online, 0);
 
-    // Restore settings cleanly (keep maintenanceMode true while v7.0 is in maintenance)
+    // Restore settings cleanly
     await fetch(`http://127.0.0.1:${port}/api/admin/settings`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', cookie, 'x-admin-csrf': loginBody.csrfToken },
       body: JSON.stringify({
-        maintenanceMode: true,
+        maintenanceMode: false,
         videoChatEnabled: true,
         appLatestVersion: '7.0',
         appLatestVersionCode: 16,
