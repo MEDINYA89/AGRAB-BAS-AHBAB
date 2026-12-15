@@ -81,6 +81,9 @@ function createAppServer() {
   const publicSessionToSocket = new Map();
   // countryCode ('ALL','JO','SA',...) -> Array<msg>
   const diwaniyaHistories = new Map();
+  // قنوات الدردشة الصوتية الجماعية داخل الديوانيات (WebRTC P2P Mesh مجاني — حتى 8 متحدثين متزامنين بكل ديوانية)
+  const MAX_LOUNGE_VOICE_PEERS = 8;
+  const publicVoiceChannels = new Map(); // roomKey -> Map<socketId, { socketId, sessionId, nickname, country, muted }>
   let lastBroadcastInfo = null;
 
   // تتبع غرف وطابور دردشة الفيديو العشوائية (WebRTC P2P Signaling فقط — صفر استهلاك فيديو على الخادم)
@@ -678,15 +681,27 @@ function createAppServer() {
         apkUsers: breakdown.apkUsers,
         webUsers: breakdown.webUsers,
         activeRooms: roomActivity.size,
-        activeVideoRooms: videoRooms.size,
+        activeVideoRooms:
+          videoRooms.size +
+          Array.from(roomActivity.values()).filter((m) => m.activeCall && m.activeCall.kind === 'video').length,
         videoUsersCount: getVideoLiveUsersCount(),
         videoWaitingQueue: videoQueue.length,
-        activeVideoRoomsList: Array.from(videoRooms.values()).map((vr) => ({
-          roomId: vr.roomId,
-          countryA: vr.countryA || { flag: '🌍', name: 'العالم' },
-          countryB: vr.countryB || { flag: '🌍', name: 'العالم' },
-          durationSec: Math.max(0, Math.floor((Date.now() - (vr.createdAt || Date.now())) / 1000))
-        })),
+        activeVideoRoomsList: [
+          ...Array.from(videoRooms.values()).map((vr) => ({
+            roomId: vr.roomId,
+            countryA: vr.countryA || { flag: '🌍', name: 'العالم' },
+            countryB: vr.countryB || { flag: '🌍', name: 'العالم' },
+            durationSec: Math.max(0, Math.floor((Date.now() - (vr.createdAt || Date.now())) / 1000))
+          })),
+          ...Array.from(roomActivity.entries())
+            .filter(([, meta]) => meta.activeCall && meta.activeCall.kind === 'video')
+            .map(([roomId, meta]) => ({
+              roomId,
+              countryA: meta.countryA || { flag: '🌍', name: 'العالم' },
+              countryB: meta.countryB || { flag: '🌍', name: 'العالم' },
+              durationSec: Math.max(0, Math.floor((Date.now() - (meta.activeCall.startedAt || Date.now())) / 1000))
+            }))
+        ],
         activeRoomsList: Array.from(roomActivity.entries()).map(([roomId, meta]) => {
           const nowTs = Date.now();
           return {
@@ -774,20 +789,35 @@ function createAppServer() {
   app.post('/api/admin/video-rooms/close', requireAdmin, (req, res) => {
     const roomId = String((req.body && req.body.roomId) || '').trim();
     const room = videoRooms.get(roomId);
-    if (!room) return res.json({ ok: true, closed: false });
-    socketToVideoRoom.delete(room.socketA);
-    socketToVideoRoom.delete(room.socketB);
-    videoRooms.delete(roomId);
-    accounts.clearRoomConsent(roomId);
-    for (const sid of [room.socketA, room.socketB]) {
-      const s = io.sockets.sockets.get(sid);
-      if (s) {
-        s.emit('video_partner_left', { reason: 'تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
-        s.emit('system_notice', { level: 'warn', text: '🛑 تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
+    if (room) {
+      socketToVideoRoom.delete(room.socketA);
+      socketToVideoRoom.delete(room.socketB);
+      videoRooms.delete(roomId);
+      accounts.clearRoomConsent(roomId);
+      for (const sid of [room.socketA, room.socketB]) {
+        const s = io.sockets.sockets.get(sid);
+        if (s) {
+          s.emit('video_partner_left', { reason: 'تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
+          s.emit('system_notice', { level: 'warn', text: '🛑 تم إنهاء مكالمة الفيديو من قِبل الإدارة.' });
+        }
       }
+      broadcastStats();
+      return res.json({ ok: true, closed: true });
     }
-    broadcastStats();
-    return res.json({ ok: true, closed: true });
+    const chatMeta = roomActivity.get(roomId);
+    if (chatMeta && chatMeta.activeCall) {
+      chatMeta.activeCall = null;
+      for (const sid of [chatMeta.socketA, chatMeta.socketB]) {
+        const s = io.sockets.sockets.get(sid);
+        if (s) {
+          s.emit('chat_call_ended', { reason: 'admin_closed' });
+          s.emit('system_notice', { level: 'warn', text: '🛑 تم إنهاء المكالمة من قِبل الإدارة.' });
+        }
+      }
+      broadcastStats();
+      return res.json({ ok: true, closed: true });
+    }
+    return res.json({ ok: true, closed: false });
   });
 
   app.post('/api/admin/public-room/clear', requireAdmin, (req, res) => {
@@ -1005,7 +1035,42 @@ function createAppServer() {
     });
   }
 
+  function getPublicVoiceRoster(roomKey) {
+    const ch = publicVoiceChannels.get(roomKey);
+    if (!ch) return [];
+    return Array.from(ch.values()).map((p) => ({
+      sessionId: p.sessionId,
+      nickname: p.nickname,
+      country: p.country,
+      muted: Boolean(p.muted)
+    }));
+  }
+
+  function leavePublicVoiceChannel(socket) {
+    const member = publicRoomMembers.get(socket.id);
+    // مسح المستخدم من أي قناة صوتية ينتمي إليها
+    for (const [roomKey, ch] of publicVoiceChannels.entries()) {
+      const existing = ch.get(socket.id);
+      if (!existing) continue;
+      ch.delete(socket.id);
+      const roomChannel = getDiwaniyaChannel(roomKey);
+      for (const peer of ch.values()) {
+        const ps = io.sockets.sockets.get(peer.socketId);
+        if (ps && ps.connected) {
+          ps.emit('public_voice_peer_left', { sessionId: existing.sessionId });
+        }
+      }
+      if (ch.size === 0) publicVoiceChannels.delete(roomKey);
+      io.to(roomChannel).emit('public_voice_roster', {
+        roomKey,
+        roster: getPublicVoiceRoster(roomKey)
+      });
+    }
+    return Boolean(member);
+  }
+
   function leavePublicRoom(socket) {
+    leavePublicVoiceChannel(socket);
     const member = publicRoomMembers.get(socket.id);
     if (!member) return;
     socket.leave(member.roomChannel);
@@ -1296,15 +1361,20 @@ function createAppServer() {
       return done({ ok: true, status: res.status });
     });
 
-    // مكالمات الصوت والفيديو المباشرة (WebRTC P2P مجانية 100%) داخل الدردشة الثنائية العشوائية
+    // مكالمات الصوت والفيديو المباشرة (WebRTC P2P مجانية 100% + تحقّق +18 + بلاغ صارم باللقطة) داخل الدردشة الثنائية العشوائية
     socket.on('chat_call_request', (payload = {}, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       if (analytics.settings.maintenanceMode) {
         return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
       }
       const kind = payload && payload.kind === 'video' ? 'video' : 'audio';
-      if (kind === 'video' && analytics.settings.videoChatEnabled === false) {
-        return done({ ok: false, errorEn: 'Video calls are temporarily paused by admin.', errorAr: 'مكالمات الفيديو متوقفة مؤقتاً من قِبل الإدارة.' });
+      if (kind === 'video') {
+        if (analytics.settings.videoChatEnabled === false) {
+          return done({ ok: false, errorEn: 'Video calls are temporarily paused by admin.', errorAr: 'مكالمات الفيديو متوقفة مؤقتاً من قِبل الإدارة.' });
+        }
+        if (payload.ageConfirmed18 !== true) {
+          return done({ ok: false, errorEn: 'You must confirm you are 18+ to start a video call.', errorAr: 'يجب تأكيد أن عمرك 18 عاماً فأكثر قبل بدء مكالمة الفيديو.' });
+        }
       }
       const ban = rateLimiter.isBanned(socket.data.ipHash);
       if (ban.banned) {
@@ -1326,6 +1396,9 @@ function createAppServer() {
     socket.on('chat_call_accept', (payload = {}, ack) => {
       const done = typeof ack === 'function' ? ack : () => {};
       const kind = payload && payload.kind === 'video' ? 'video' : 'audio';
+      if (kind === 'video' && payload.ageConfirmed18 !== true) {
+        return done({ ok: false, errorEn: 'You must confirm you are 18+ to accept a video call.', errorAr: 'يجب تأكيد أن عمرك 18 عاماً فأكثر لقبول مكالمة الفيديو.' });
+      }
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) {
         return done({ ok: false, errorEn: 'Not in an active chat.', errorAr: 'لست في محادثة نشطة حالياً.' });
@@ -1334,8 +1407,11 @@ function createAppServer() {
       if (!partnerSocket || !partnerSocket.connected) {
         return done({ ok: false, errorEn: 'Partner disconnected.', errorAr: 'غادر الطرف الآخر.' });
       }
+      const meta = roomActivity.get(roomInfo.roomId);
+      if (meta) meta.activeCall = { kind, startedAt: Date.now() };
       touchRoomActivity(roomInfo.roomId);
       partnerSocket.emit('chat_call_accepted', { kind });
+      broadcastStats();
       return done({ ok: true, kind });
     });
 
@@ -1364,10 +1440,104 @@ function createAppServer() {
     socket.on('chat_call_end', () => {
       const roomInfo = matchmaker.getRoomInfo(socket.id);
       if (!roomInfo) return;
+      const meta = roomActivity.get(roomInfo.roomId);
+      if (meta) meta.activeCall = null;
       const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
       if (partnerSocket && partnerSocket.connected) {
         partnerSocket.emit('chat_call_ended', { reason: 'hangup' });
       }
+      broadcastStats();
+    });
+
+    // بلاغ فيديو صارم من داخل مكالمة الدردشة العشوائية (لقطة إثبات واحدة عند البلاغ فقط + حظر فوري من كامل المنصة)
+    socket.on('chat_call_video_report', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return done({ ok: false });
+      const meta = roomActivity.get(roomInfo.roomId);
+      if (meta) {
+        if (!meta.videoReportedBy) meta.videoReportedBy = new Set();
+        if (meta.videoReportedBy.has(socket.data.ipHash)) return done({ ok: false });
+        meta.videoReportedBy.add(socket.data.ipHash);
+      }
+
+      const partnerId = roomInfo.partnerSocketId;
+      const partnerSocket = io.sockets.sockets.get(partnerId);
+      const partnerIpHash = (partnerSocket && partnerSocket.data && partnerSocket.data.ipHash) || roomInfo.partnerIpHash;
+      const partnerCountryCode =
+        (partnerSocket && partnerSocket.data && partnerSocket.data.detectedCountry && partnerSocket.data.detectedCountry.code) || 'ALL';
+
+      const RULES = {
+        nudity: { baseMinutes: 1440, severe: true, labelAr: '🔞 تعري أو محتوى إباحي / غير أخلاقي', labelEn: 'Nudity or explicit sexual content' },
+        underage: { baseMinutes: 1440, severe: true, labelAr: '🚸 قاصر / طفل أقل من 18 عاماً', labelEn: 'Underage / minor under 18' },
+        harassment: { baseMinutes: 120, severe: true, labelAr: '⚠️ تحرش أو سلوك غير لائق بالفيديو', labelEn: 'Harassment or inappropriate video behavior' },
+        profanity: { baseMinutes: 120, severe: false, labelAr: '🤬 ألفاظ مسيئة أو خطاب كراهية', labelEn: 'Abusive language or hate speech' },
+        spam: { baseMinutes: 120, severe: false, labelAr: '📢 إزعاج أو احتيال', labelEn: 'Spam or scam' }
+      };
+      const rawKey = String((payload && payload.reason) || 'nudity').trim().toLowerCase();
+      const rule = RULES[rawKey] || RULES.nudity;
+
+      matchmaker.blockPair(socket.data.ipHash, partnerIpHash, socket.id, partnerId);
+      const banOutcome = rateLimiter.strictBan(partnerIpHash, rule.baseMinutes, rule.labelAr, rule.severe);
+      const durLabelAr =
+        banOutcome.durationMinutes >= 1440
+          ? `${Math.round(banOutcome.durationMinutes / 1440)} يوم`
+          : `${Math.round(banOutcome.durationMinutes / 60)} ساعة`;
+
+      let savedEvidenceId = null;
+      if (payload && typeof payload.evidenceSnapshot === 'string' && payload.evidenceSnapshot.length <= 220000) {
+        const checkedSnap = validateMediaDataUrl('image', payload.evidenceSnapshot);
+        if (checkedSnap && checkedSnap.ok && checkedSnap.dataUrl) {
+          pruneVideoReportEvidence();
+          savedEvidenceId = `ev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+          videoReportEvidence.set(savedEvidenceId, {
+            dataUrl: checkedSnap.dataUrl,
+            ipHash: partnerIpHash,
+            reasonLabel: rule.labelAr,
+            country: partnerCountryCode,
+            createdAt: Date.now()
+          });
+        }
+      }
+
+      analytics.recordIncident('video_violation', {
+        ipHash: partnerIpHash,
+        country: partnerCountryCode,
+        evidenceId: savedEvidenceId,
+        note: `فيديو (دردشة عشوائية) — ${rule.labelAr} ← حظر فوري (${durLabelAr} • مخالفة #${banOutcome.strikes})${savedEvidenceId ? ' • 📸 لقطة إثبات مرفقة' : ''}`
+      });
+
+      disconnectFromCurrentRoom(socket, false);
+
+      let kickedCount = 0;
+      for (const s of io.sockets.sockets.values()) {
+        if (s.data && s.data.ipHash === partnerIpHash) {
+          disconnectFromCurrentRoom(s, true, 'تم طرد الطرف الآخر وحظره من المنصة لمخالفة سياسة الأمان.');
+          leavePublicRoom(s);
+          leaveCardTableCleanly(s, true);
+          leaveVideoRoomCleanly(s, true, null, true);
+          s.emit('platform_banned', {
+            reasonAr: rule.labelAr,
+            reasonEn: rule.labelEn,
+            remainingMinutes: banOutcome.durationMinutes,
+            severe: rule.severe
+          });
+          s.emit('system_notice', {
+            level: 'error',
+            text: `🚫 تم منعك من دخول المنصة فوراً (${durLabelAr}) بسبب: ${rule.labelAr}`
+          });
+          s.disconnect(true);
+          kickedCount += 1;
+        }
+      }
+
+      return done({
+        ok: true,
+        bannedMinutes: banOutcome.durationMinutes,
+        kicked: kickedCount,
+        reasonAr: rule.labelAr,
+        reasonEn: rule.labelEn
+      });
     });
 
     // المراسلة الخاصة المباشرة بين الأصدقاء المتوافقين فقط
@@ -2305,12 +2475,126 @@ function createAppServer() {
         country: member.country,
         roomCountry,
         count: roomCount,
+        voiceRoster: getPublicVoiceRoster(roomKey),
         history: diwaniyaHistories.get(roomKey) || []
       });
     });
 
     socket.on('leave_public_room', () => {
       leavePublicRoom(socket);
+    });
+
+    // الدردشة الصوتية الجماعية داخل الديوانيات (WebRTC P2P Mesh مجاني 100% — حتى 8 متحدثين في كل ديوانية)
+    socket.on('public_voice_join', (ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode || analytics.settings.publicRoomEnabled === false) {
+        return done({ ok: false, errorEn: 'Lounge voice is temporarily unavailable.', errorAr: 'الدردشة الصوتية بالديوانية متوقفة مؤقتاً.' });
+      }
+      const member = publicRoomMembers.get(socket.id);
+      if (!member) {
+        return done({ ok: false, errorEn: 'Join a country lounge first.', errorAr: 'ادخل إلى ديوانية أولاً.' });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, errorEn: 'Session restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+      }
+
+      let ch = publicVoiceChannels.get(member.roomKey);
+      if (!ch) {
+        ch = new Map();
+        publicVoiceChannels.set(member.roomKey, ch);
+      }
+      if (!ch.has(socket.id) && ch.size >= MAX_LOUNGE_VOICE_PEERS) {
+        return done({
+          ok: false,
+          errorEn: `Voice stage is full (${MAX_LOUNGE_VOICE_PEERS}/${MAX_LOUNGE_VOICE_PEERS} speakers).`,
+          errorAr: `منصة الصوت ممتلئة حالياً (${MAX_LOUNGE_VOICE_PEERS}/${MAX_LOUNGE_VOICE_PEERS} متحدثين).`
+        });
+      }
+
+      const existingPeers = Array.from(ch.values())
+        .filter((p) => p.socketId !== socket.id)
+        .map((p) => ({
+          sessionId: p.sessionId,
+          nickname: p.nickname,
+          country: p.country,
+          muted: Boolean(p.muted)
+        }));
+
+      const myVoicePeer = {
+        socketId: socket.id,
+        sessionId: member.sessionId,
+        nickname: member.nickname,
+        country: member.country,
+        muted: false
+      };
+      ch.set(socket.id, myVoicePeer);
+
+      for (const peer of ch.values()) {
+        if (peer.socketId === socket.id) continue;
+        const ps = io.sockets.sockets.get(peer.socketId);
+        if (ps && ps.connected) {
+          ps.emit('public_voice_peer_joined', {
+            sessionId: myVoicePeer.sessionId,
+            nickname: myVoicePeer.nickname,
+            country: myVoicePeer.country,
+            muted: false
+          });
+        }
+      }
+
+      const roster = getPublicVoiceRoster(member.roomKey);
+      io.to(member.roomChannel).emit('public_voice_roster', {
+        roomKey: member.roomKey,
+        roster
+      });
+
+      return done({
+        ok: true,
+        mySessionId: member.sessionId,
+        peers: existingPeers,
+        roster
+      });
+    });
+
+    socket.on('public_voice_signal', (payload = {}) => {
+      if (!payload || !payload.targetSessionId || !payload.data || typeof payload.data !== 'object') return;
+      const member = publicRoomMembers.get(socket.id);
+      if (!member) return;
+      const ch = publicVoiceChannels.get(member.roomKey);
+      if (!ch || !ch.has(socket.id)) return;
+      if (JSON.stringify(payload.data).length > 24576) return;
+
+      const targetSessionId = String(payload.targetSessionId).trim();
+      for (const peer of ch.values()) {
+        if (peer.sessionId === targetSessionId) {
+          const ts = io.sockets.sockets.get(peer.socketId);
+          if (ts && ts.connected) {
+            ts.emit('public_voice_signal', {
+              fromSessionId: member.sessionId,
+              data: payload.data
+            });
+          }
+          break;
+        }
+      }
+    });
+
+    socket.on('public_voice_mute', (payload = {}) => {
+      const member = publicRoomMembers.get(socket.id);
+      if (!member) return;
+      const ch = publicVoiceChannels.get(member.roomKey);
+      const entry = ch ? ch.get(socket.id) : null;
+      if (!entry) return;
+      entry.muted = Boolean(payload && payload.muted);
+      io.to(member.roomChannel).emit('public_voice_roster', {
+        roomKey: member.roomKey,
+        roster: getPublicVoiceRoster(member.roomKey)
+      });
+    });
+
+    socket.on('public_voice_leave', () => {
+      leavePublicVoiceChannel(socket);
     });
 
     socket.on('public_send_message', (payload, ack) => {

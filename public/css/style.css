@@ -5191,3 +5191,79 @@ html[dir="ltr"] .report-reason-btn {
   border-color: rgba(251, 113, 133, 0.6) !important;
   color: #fecdd3 !important;
 }
+
+/* =========================================================================
+   v9.0: UNIFIED 3-CARD HERO + STRICT IN-CHAT VIDEO REPORT + LOUNGE GROUP VOICE
+   ========================================================================= */
+.v90-trio-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+@media (max-width: 780px) {
+  .v90-trio-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+}
+
+.vid-ctrl-btn.is-report-vid {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fef08a !important;
+  font-weight: 800 !important;
+}
+
+.lounge-voice-bar {
+  padding: 10px 14px;
+  background: linear-gradient(115deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.92), rgba(56, 189, 248, 0.14));
+  border-bottom: 1px solid rgba(52, 211, 153, 0.38);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lounge-voice-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lounge-voice-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #a7f3d0;
+}
+.lounge-voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lounge-voice-speakers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.voice-speaker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  color: #ecfdf5;
+}
+.voice-speaker-chip.is-speaking {
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+}
+.voice-speaker-chip.is-muted {
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #94a3b8;
+}
+.voice-speaker-chip.is-me {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(14, 165, 233, 0.2);
+}

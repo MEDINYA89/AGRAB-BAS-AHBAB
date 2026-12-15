@@ -367,13 +367,23 @@
     ? window.createChatCallController({
         getSocket: () => socket,
         showToast,
-        appendSystemMessage: (msg) => addSystemMessage(msg)
+        appendSystemMessage: (msg) => addSystemMessage(msg),
+        onVideoReportDone: () => setChatActive(false)
+      })
+    : null;
+
+  const loungeVoiceCtrl = window.createLoungeVoiceController
+    ? window.createLoungeVoiceController({
+        getSocket: () => socket,
+        showToast,
+        addPublicSystemMessage: (msg, v) => addPublicSystemMessage(msg, v)
       })
     : null;
 
   function applyPlatformBanOverlay(info = {}) {
     try {
       if (chatCallCtrl) chatCallCtrl.resetCall(false);
+      if (loungeVoiceCtrl) loungeVoiceCtrl.onLeaveLounge();
       if (videoChatCtrl && videoChatCtrl.isInVideo()) videoChatCtrl.leaveVideoSession(true);
       if (cardArenaCtrl && cardArenaCtrl.isInArena()) cardArenaCtrl.leaveArenaToHome(true);
     } catch {
@@ -470,6 +480,7 @@
       socket.emit('cancel_search');
     }
     if (state.inPublicRoom && socket) {
+      if (loungeVoiceCtrl) loungeVoiceCtrl.onLeaveLounge();
       socket.emit('leave_public_room');
     }
     if (cardArenaCtrl && cardArenaCtrl.isInArena()) {
@@ -658,6 +669,9 @@
           }),
           'success'
         );
+        if (loungeVoiceCtrl) {
+          loungeVoiceCtrl.onEnterLounge(res.mySessionId, res.voiceRoster || []);
+        }
         (res.history || []).forEach((m) => appendPublicMessage(m));
         dom.publicMessageInput.focus();
         if (window.ChatAudio) window.ChatAudio.playMatch();
@@ -711,6 +725,7 @@
     if (cardArenaCtrl) cardArenaCtrl.wireSocketEvents(socket);
     if (videoChatCtrl) videoChatCtrl.wireSocketEvents(socket);
     if (chatCallCtrl) chatCallCtrl.wireSocketEvents(socket);
+    if (loungeVoiceCtrl) loungeVoiceCtrl.wireSocketEvents(socket);
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {
@@ -1171,6 +1186,7 @@
   dom.leavePublicRoomBtn.addEventListener('click', panicExitToHome);
 
   dom.switchToRandomBtn.addEventListener('click', () => {
+    if (loungeVoiceCtrl) loungeVoiceCtrl.onLeaveLounge();
     if (socket) socket.emit('leave_public_room');
     state.inPublicRoom = false;
     dom.publicRoomView.classList.add('hidden');

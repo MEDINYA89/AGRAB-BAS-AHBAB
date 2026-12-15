@@ -1,4 +1,4 @@
-/* In-Chat 1-on-1 WebRTC P2P Voice & Video Calls (100% Free, Mutual Consent + Blur Shield) — Aghrab Global | Moath Mubarak */
+/* Full In-Chat 1-on-1 WebRTC P2P Voice & Video Calls (+18 Age Gate, Flip Cam, Blur Shield, Strict Report + Evidence) — Aghrab Global | Moath Mubarak */
 (function () {
   'use strict';
 
@@ -10,7 +10,7 @@
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
 
-  function createChatCallController({ getSocket, showToast, appendSystemMessage }) {
+  function createChatCallController({ getSocket, showToast, appendSystemMessage, onVideoReportDone }) {
     const dom = {
       voiceBtn: document.getElementById('chatVoiceCallBtn'),
       videoBtn: document.getElementById('chatVideoCallBtn'),
@@ -32,8 +32,24 @@
 
       muteBtn: document.getElementById('chatCallMuteBtn'),
       camBtn: document.getElementById('chatCallCamBtn'),
+      flipBtn: document.getElementById('chatCallFlipBtn'),
       blurToggleBtn: document.getElementById('chatCallBlurToggleBtn'),
-      hangupBtn: document.getElementById('chatCallHangupBtn')
+      reportBtn: document.getElementById('chatCallReportBtn'),
+      hangupBtn: document.getElementById('chatCallHangupBtn'),
+
+      // 18+ Age Gate Modal
+      videoAgeGateModal: document.getElementById('videoAgeGateModal'),
+      closeAgeGateBtn: document.getElementById('closeAgeGateBtn'),
+      ageGateCheckbox: document.getElementById('ageGateCheckbox'),
+      ageGateConfirmBtn: document.getElementById('ageGateConfirmBtn'),
+      ageGateUnder18Btn: document.getElementById('ageGateUnder18Btn'),
+
+      // Strict Video Violation Report Modal
+      videoReportModal: document.getElementById('videoReportModal'),
+      videoReportReasonsGrid: document.getElementById('videoReportReasonsGrid'),
+      confirmVideoReportBtn: document.getElementById('confirmVideoReportBtn'),
+      cancelVideoReportBtn: document.getElementById('cancelVideoReportBtn'),
+      dismissVideoReportBtn: document.getElementById('dismissVideoReportBtn')
     };
 
     const state = {
@@ -47,10 +63,23 @@
       pendingIce: [],
       muted: false,
       camOff: false,
+      facingMode: 'user',
       remoteBlurred: true,
       timerSec: 0,
-      timerInterval: null
+      timerInterval: null,
+      ageConfirmed18: false,
+      pendingAfterAgeGate: null, // 'initiate' | 'accept'
+      selectedVideoReason: 'nudity',
+      pendingEvidenceSnapshot: null
     };
+
+    try {
+      if (sessionStorage.getItem('aghrab_video_18_ok') === '1') {
+        state.ageConfirmed18 = true;
+      }
+    } catch {
+      // ignore storage errors
+    }
 
     function isAr() {
       return window.I18n ? window.I18n.isArabic() : true;
@@ -85,26 +114,33 @@
 
     function updateButtonsUI() {
       const busy = state.callStatus !== 'idle';
+      const isVid = state.callKind === 'video';
       if (dom.voiceBtn) {
         dom.voiceBtn.disabled = !state.matched || (busy && state.callKind !== 'audio');
         dom.voiceBtn.classList.toggle('is-in-call', busy && state.callKind === 'audio');
       }
       if (dom.videoBtn) {
-        dom.videoBtn.disabled = !state.matched || (busy && state.callKind !== 'video');
-        dom.videoBtn.classList.toggle('is-in-call', busy && state.callKind === 'video');
+        dom.videoBtn.disabled = !state.matched || (busy && !isVid);
+        dom.videoBtn.classList.toggle('is-in-call', busy && isVid);
       }
       if (dom.muteBtn) {
         dom.muteBtn.textContent = state.muted ? t('videoUnmute') : t('videoMute');
         dom.muteBtn.classList.toggle('is-active-off', state.muted);
       }
       if (dom.camBtn) {
-        dom.camBtn.classList.toggle('hidden', state.callKind !== 'video');
+        dom.camBtn.classList.toggle('hidden', !isVid);
         dom.camBtn.textContent = state.camOff ? t('videoCamOn') : t('videoCamOff');
         dom.camBtn.classList.toggle('is-active-off', state.camOff);
       }
+      if (dom.flipBtn) {
+        dom.flipBtn.classList.toggle('hidden', !isVid);
+      }
       if (dom.blurToggleBtn) {
-        dom.blurToggleBtn.classList.toggle('hidden', state.callKind !== 'video');
+        dom.blurToggleBtn.classList.toggle('hidden', !isVid);
         dom.blurToggleBtn.textContent = state.remoteBlurred ? t('videoRevealShort') : t('videoBlurBtn');
+      }
+      if (dom.reportBtn) {
+        dom.reportBtn.classList.toggle('hidden', !(isVid && state.callStatus === 'active'));
       }
     }
 
@@ -117,9 +153,30 @@
       updateButtonsUI();
     }
 
+    function captureDisclosedEvidenceFrame() {
+      try {
+        const vid = dom.remoteVideo;
+        if (!vid || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) return null;
+        const maxW = 420;
+        const scale = Math.min(1, maxW / vid.videoWidth);
+        const w = Math.max(120, Math.round(vid.videoWidth * scale));
+        const h = Math.max(90, Math.round(vid.videoHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(vid, 0, 0, w, h);
+        const jpeg = canvas.toDataURL('image/jpeg', 0.68);
+        return jpeg.length <= 210000 ? jpeg : null;
+      } catch {
+        return null;
+      }
+    }
+
     function stopMediaAndPeer() {
       stopTimer();
       state.pendingIce = [];
+      state.pendingEvidenceSnapshot = null;
       if (state.pc) {
         try {
           state.pc.onicecandidate = null;
@@ -157,8 +214,10 @@
       state.muted = false;
       state.camOff = false;
       state.remoteBlurred = true;
+      state.pendingAfterAgeGate = null;
       if (dom.incomingBar) dom.incomingBar.classList.add('hidden');
       if (dom.stage) dom.stage.classList.add('hidden');
+      if (dom.videoReportModal) dom.videoReportModal.classList.add('hidden');
       updateButtonsUI();
     }
 
@@ -181,23 +240,49 @@
           video: false
         });
       }
-      // Video call with graceful fallback to audio-only if camera missing
       try {
         return await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          video: { facingMode: state.facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
         });
       } catch {
         try {
           return await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         } catch {
-          // Fallback: audio-only so desktop without camera can still join call and see partner video
           showToast(
             isAr() ? '📷 لم تُكتشف كاميرا — تم الدخول بالصوت فقط مع استقبال فيديو الشريك.' : '📷 No camera detected — joined with mic only (view-only video).',
             4000
           );
           return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         }
+      }
+    }
+
+    async function flipCamera() {
+      if (state.callKind !== 'video' || !state.localStream || !state.pc) return;
+      state.facingMode = state.facingMode === 'user' ? 'environment' : 'user';
+      try {
+        const newStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: state.facingMode }, width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        const newTrack = newStream.getVideoTracks()[0];
+        if (!newTrack) return;
+        const oldTrack = state.localStream.getVideoTracks()[0];
+        const sender = state.pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+        if (sender) await sender.replaceTrack(newTrack);
+        if (oldTrack) {
+          state.localStream.removeTrack(oldTrack);
+          oldTrack.stop();
+        }
+        state.localStream.addTrack(newTrack);
+        newTrack.enabled = !state.camOff;
+        if (dom.localVideo) {
+          dom.localVideo.srcObject = state.localStream;
+          dom.localVideo.play().catch(() => {});
+        }
+      } catch {
+        showToast(isAr() ? 'تعذر تبديل الكاميرا على هذا الجهاز.' : 'Could not switch camera on this device.');
       }
     }
 
@@ -247,16 +332,10 @@
       state.pc = pc;
       state.remoteStream = new MediaStream();
 
-      const tracks = state.localStream.getTracks();
-      tracks.forEach((tr) => pc.addTrack(tr, state.localStream));
+      state.localStream.getTracks().forEach((tr) => pc.addTrack(tr, state.localStream));
 
-      // Ensure video recvonly transceiver exists if local device had no camera on a video call
       if (kind === 'video' && !state.localStream.getVideoTracks().length) {
-        try {
-          pc.addTransceiver('video', { direction: 'recvonly' });
-        } catch {
-          // ignore
-        }
+        try { pc.addTransceiver('video', { direction: 'recvonly' }); } catch {}
       }
 
       pc.onicecandidate = (ev) => {
@@ -287,7 +366,7 @@
           if (dom.statusLabel) {
             dom.statusLabel.textContent =
               state.callKind === 'video'
-                ? (isAr() ? '🟢 مكالمة فيديو مباشرة (P2P)' : '🟢 Live Video Call (P2P)')
+                ? (isAr() ? '🟢 مكالمة فيديو مباشرة (P2P • +18)' : '🟢 Live Video Call (P2P • 18+)')
                 : (isAr() ? '🟢 مكالمة صوتية مباشرة (P2P)' : '🟢 Live Voice Call (P2P)');
           }
           if (!state.timerInterval) startTimer();
@@ -305,7 +384,7 @@
           await pc.setLocalDescription(offer);
           socket.emit('chat_call_signal', { data: { type: 'sdp', sdp: pc.localDescription } });
         } catch {
-          showToast(isAr() ? 'تعذر بدء الاتصال الصوتي.' : 'Failed to start P2P call.');
+          showToast(isAr() ? 'تعذر بدء الاتصال.' : 'Failed to start P2P call.');
           resetCall(true);
         }
       }
@@ -318,7 +397,6 @@
         if (data.type === 'sdp' && data.sdp) {
           const desc = new RTCSessionDescription(data.sdp);
           await state.pc.setRemoteDescription(desc);
-          // Flush queued ICE candidates
           for (const cand of state.pendingIce) {
             try { await state.pc.addIceCandidate(new RTCIceCandidate(cand)); } catch {}
           }
@@ -342,17 +420,26 @@
       }
     }
 
+    function openAgeGateFor(action) {
+      state.pendingAfterAgeGate = action;
+      if (dom.ageGateCheckbox) dom.ageGateCheckbox.checked = false;
+      if (dom.ageGateConfirmBtn) dom.ageGateConfirmBtn.disabled = true;
+      if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.remove('hidden');
+    }
+
     async function initiateCall(kind) {
       if (!state.matched) return;
       if (state.callStatus !== 'idle') {
-        // Clicking the active call button again hangs up
         resetCall(true);
+        return;
+      }
+      if (kind === 'video' && !state.ageConfirmed18) {
+        openAgeGateFor('initiate');
         return;
       }
       const socket = getSocket();
       if (!socket || !socket.connected) return;
 
-      // Request mic/cam permission right on user gesture (critical for mobile browsers!)
       try {
         state.localStream = await acquireLocalMedia(kind);
       } catch (err) {
@@ -373,7 +460,7 @@
         dom.localVideo.play().catch(() => {});
       }
 
-      socket.emit('chat_call_request', { kind }, (res) => {
+      socket.emit('chat_call_request', { kind, ageConfirmed18: state.ageConfirmed18 }, (res) => {
         if (!res || !res.ok) {
           showToast(isAr() ? (res && res.errorAr) || 'تعذر بدء المكالمة.' : (res && res.errorEn) || 'Call failed.');
           resetCall(false);
@@ -382,11 +469,36 @@
         if (appendSystemMessage) {
           appendSystemMessage(
             kind === 'video'
-              ? (isAr() ? '📹 أرسلت طلب مكالمة فيديو للطرف الآخر...' : '📹 Sent a video call request...')
+              ? (isAr() ? '📹 أرسلت طلب مكالمة فيديو (+18) للطرف الآخر...' : '📹 Sent a video call (18+) request...')
               : (isAr() ? '📞 أرسلت طلب مكالمة صوتية للطرف الآخر...' : '📞 Sent a voice call request...')
           );
         }
       });
+    }
+
+    async function proceedAcceptCall() {
+      if (state.callStatus !== 'incoming') return;
+      const kind = state.callKind;
+      if (kind === 'video' && !state.ageConfirmed18) {
+        openAgeGateFor('accept');
+        return;
+      }
+      try {
+        state.localStream = await acquireLocalMedia(kind);
+      } catch (err) {
+        showToast((err && err.message) || t('callMicPermErr'), 4500);
+        const s = getSocket();
+        if (s && s.connected) s.emit('chat_call_decline');
+        resetCall(false);
+        return;
+      }
+      await startPeerConnection(kind, false);
+      const socket = getSocket();
+      if (socket && socket.connected) {
+        socket.emit('chat_call_accept', { kind, ageConfirmed18: state.ageConfirmed18 }, (res) => {
+          if (!res || !res.ok) resetCall(false);
+        });
+      }
     }
 
     function wireSocketEvents(socket) {
@@ -434,34 +546,9 @@
     }
 
     // --- DOM Event Listeners ---
-    if (dom.voiceBtn) {
-      dom.voiceBtn.addEventListener('click', () => initiateCall('audio'));
-    }
-    if (dom.videoBtn) {
-      dom.videoBtn.addEventListener('click', () => initiateCall('video'));
-    }
-    if (dom.acceptBtn) {
-      dom.acceptBtn.addEventListener('click', async () => {
-        if (state.callStatus !== 'incoming') return;
-        const kind = state.callKind;
-        try {
-          state.localStream = await acquireLocalMedia(kind);
-        } catch (err) {
-          showToast((err && err.message) || t('callMicPermErr'), 4500);
-          const s = getSocket();
-          if (s && s.connected) s.emit('chat_call_decline');
-          resetCall(false);
-          return;
-        }
-        await startPeerConnection(kind, false);
-        const socket = getSocket();
-        if (socket && socket.connected) {
-          socket.emit('chat_call_accept', { kind }, (res) => {
-            if (!res || !res.ok) resetCall(false);
-          });
-        }
-      });
-    }
+    if (dom.voiceBtn) dom.voiceBtn.addEventListener('click', () => initiateCall('audio'));
+    if (dom.videoBtn) dom.videoBtn.addEventListener('click', () => initiateCall('video'));
+    if (dom.acceptBtn) dom.acceptBtn.addEventListener('click', proceedAcceptCall);
     if (dom.declineBtn) {
       dom.declineBtn.addEventListener('click', () => {
         const socket = getSocket();
@@ -491,11 +578,98 @@
         updateButtonsUI();
       });
     }
-    if (dom.revealBtn) {
-      dom.revealBtn.addEventListener('click', () => applyRemoteBlur(false));
+    if (dom.flipBtn) dom.flipBtn.addEventListener('click', flipCamera);
+    if (dom.revealBtn) dom.revealBtn.addEventListener('click', () => applyRemoteBlur(false));
+    if (dom.blurToggleBtn) dom.blurToggleBtn.addEventListener('click', () => applyRemoteBlur(!state.remoteBlurred));
+
+    // 18+ Age Gate Modal listeners
+    if (dom.ageGateCheckbox && dom.ageGateConfirmBtn) {
+      dom.ageGateCheckbox.addEventListener('change', () => {
+        dom.ageGateConfirmBtn.disabled = !dom.ageGateCheckbox.checked;
+      });
     }
-    if (dom.blurToggleBtn) {
-      dom.blurToggleBtn.addEventListener('click', () => applyRemoteBlur(!state.remoteBlurred));
+    if (dom.ageGateConfirmBtn) {
+      dom.ageGateConfirmBtn.addEventListener('click', () => {
+        if (!dom.ageGateCheckbox || !dom.ageGateCheckbox.checked) return;
+        state.ageConfirmed18 = true;
+        try { sessionStorage.setItem('aghrab_video_18_ok', '1'); } catch {}
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+        const nextAction = state.pendingAfterAgeGate;
+        state.pendingAfterAgeGate = null;
+        if (nextAction === 'initiate') initiateCall('video');
+        else if (nextAction === 'accept') proceedAcceptCall();
+      });
+    }
+    if (dom.ageGateUnder18Btn) {
+      dom.ageGateUnder18Btn.addEventListener('click', () => {
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+        if (state.pendingAfterAgeGate === 'accept') {
+          const s = getSocket();
+          if (s && s.connected) s.emit('chat_call_decline');
+          resetCall(false);
+        }
+        state.pendingAfterAgeGate = null;
+        showToast(t('ageGateUnder18Msg'), 5000);
+      });
+    }
+    if (dom.closeAgeGateBtn) {
+      dom.closeAgeGateBtn.addEventListener('click', () => {
+        if (dom.videoAgeGateModal) dom.videoAgeGateModal.classList.add('hidden');
+        state.pendingAfterAgeGate = null;
+      });
+    }
+
+    // Strict Video Violation Report Modal listeners
+    if (dom.reportBtn) {
+      dom.reportBtn.addEventListener('click', () => {
+        if (state.callStatus !== 'active' || state.callKind !== 'video') return;
+        // التقاط لقطة إثبات واحدة فقط لحظة الإبلاغ (مُعلن عنها في شروط +18) ثم تمويه فوري للشاشة
+        state.pendingEvidenceSnapshot = captureDisclosedEvidenceFrame();
+        applyRemoteBlur(true);
+        state.selectedVideoReason = 'nudity';
+        if (dom.videoReportReasonsGrid) {
+          dom.videoReportReasonsGrid.querySelectorAll('.report-reason-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.vreason === 'nudity');
+          });
+        }
+        if (dom.videoReportModal) dom.videoReportModal.classList.remove('hidden');
+      });
+    }
+    if (dom.videoReportReasonsGrid) {
+      dom.videoReportReasonsGrid.querySelectorAll('.report-reason-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedVideoReason = btn.dataset.vreason || 'nudity';
+          dom.videoReportReasonsGrid.querySelectorAll('.report-reason-btn').forEach((b) => {
+            b.classList.toggle('active', b === btn);
+          });
+        });
+      });
+    }
+    const closeReportModal = () => {
+      state.pendingEvidenceSnapshot = null;
+      if (dom.videoReportModal) dom.videoReportModal.classList.add('hidden');
+    };
+    if (dom.cancelVideoReportBtn) dom.cancelVideoReportBtn.addEventListener('click', closeReportModal);
+    if (dom.dismissVideoReportBtn) dom.dismissVideoReportBtn.addEventListener('click', closeReportModal);
+    if (dom.confirmVideoReportBtn) {
+      dom.confirmVideoReportBtn.addEventListener('click', () => {
+        const socket = getSocket();
+        if (!socket || !socket.connected) return;
+        const reason = state.selectedVideoReason || 'nudity';
+        const snap = state.pendingEvidenceSnapshot || null;
+        if (dom.videoReportModal) dom.videoReportModal.classList.add('hidden');
+        socket.emit('chat_call_video_report', { reason, evidenceSnapshot: snap }, (res) => {
+          resetCall(false);
+          if (res && res.ok) {
+            const msg = isAr()
+              ? `🚫 تم حظر المخالف وطرده من المنصة فوراً (${res.reasonAr}).`
+              : `🚫 Violator banned and kicked from the platform immediately (${res.reasonEn}).`;
+            showToast(msg, 5000);
+            if (appendSystemMessage) appendSystemMessage(msg);
+            if (typeof onVideoReportDone === 'function') onVideoReportDone();
+          }
+        });
+      });
     }
 
     if (window.I18n) {
