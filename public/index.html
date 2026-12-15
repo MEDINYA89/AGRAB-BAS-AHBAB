@@ -47,7 +47,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=8.5" />
+  <link rel="stylesheet" href="/css/style.css?v=8.6" />
 </head>
 <body>
   <canvas id="heroParticlesCanvas" class="hero-particles-canvas" aria-hidden="true"></canvas>
@@ -239,6 +239,12 @@
         </div>
 
         <div class="chat-controls">
+          <button id="chatVoiceCallBtn" type="button" class="ctrl-btn ctrl-call-voice" disabled data-i18n="btnVoiceCall" title="Voice Call">
+            📞 Voice
+          </button>
+          <button id="chatVideoCallBtn" type="button" class="ctrl-btn ctrl-call-video" disabled data-i18n="btnVideoCall" title="Video Call">
+            📹 Video
+          </button>
           <button id="keepInTouchBtn" type="button" class="ctrl-btn ctrl-match" disabled data-i18n="btnKeepInTouch">
             🤝 Keep in Touch
           </button>
@@ -265,6 +271,48 @@
           <button type="button" class="game-pill" data-game="rps" disabled data-i18n="gameRps">✊ Rock Paper Scissors</button>
           <button type="button" class="game-pill" data-game="wyr" disabled data-i18n="gameWyr">🎲 Would You Rather</button>
           <button type="button" class="game-pill" data-game="icebreaker" disabled data-i18n="gameIce">💡 Icebreaker</button>
+        </div>
+      </div>
+
+      <!-- Incoming Voice / Video Call Banner -->
+      <div id="chatCallIncomingBar" class="chat-call-incoming hidden" role="alert">
+        <span id="chatCallIncomingText" class="call-incoming-text">📞 Incoming voice call...</span>
+        <div class="call-incoming-actions">
+          <button id="chatCallAcceptBtn" type="button" class="ctrl-btn wa-share-btn" data-i18n="callAcceptBtn">✅ Accept</button>
+          <button id="chatCallDeclineBtn" type="button" class="ctrl-btn ctrl-danger" data-i18n="callDeclineBtn">✕ Decline</button>
+        </div>
+      </div>
+
+      <!-- Docked Live Voice / Video Call Stage (keeps chat & games usable below!) -->
+      <div id="chatCallStage" class="chat-call-stage hidden">
+        <div class="chat-call-head">
+          <span id="chatCallStatusLabel" class="chat-call-status">📞 Connecting...</span>
+          <span id="chatCallTimer" class="chat-call-timer">00:00</span>
+        </div>
+
+        <div id="chatCallAudioWave" class="chat-call-audio-wave hidden">
+          <div class="audio-pulse-ring">🎙️</div>
+          <div class="audio-bars" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+
+        <div id="chatCallVideoWrap" class="chat-call-video-wrap hidden">
+          <video id="chatCallRemoteVideo" autoplay playsinline class="chat-call-remote-vid is-blurred"></video>
+          <video id="chatCallLocalVideo" autoplay playsinline muted class="chat-call-local-vid"></video>
+          <div id="chatCallBlurOverlay" class="video-blur-overlay chat-call-blur-overlay">
+            <p data-i18n="videoBlurNotice">🛡️ Video starts blurred for your safety</p>
+            <button id="chatCallRevealBtn" type="button" class="btn-maint-retry" data-i18n="videoRevealBtn">👁️ Reveal Video</button>
+          </div>
+        </div>
+
+        <audio id="chatCallRemoteAudio" autoplay playsinline></audio>
+
+        <div class="chat-call-controls">
+          <button id="chatCallMuteBtn" type="button" class="vid-ctrl-btn" data-i18n="videoMute">🎤 Mute</button>
+          <button id="chatCallCamBtn" type="button" class="vid-ctrl-btn hidden" data-i18n="videoCamOff">📷 Cam Off</button>
+          <button id="chatCallBlurToggleBtn" type="button" class="vid-ctrl-btn hidden" data-i18n="videoRevealShort">👁️ Reveal</button>
+          <button id="chatCallHangupBtn" type="button" class="vid-ctrl-btn is-hangup" data-i18n="callEndBtn">🔴 End Call</button>
         </div>
       </div>
 
@@ -890,7 +938,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=8.5"></script>
+  <script src="/js/i18n.js?v=8.6"></script>
   <script src="/js/heroFx.js?v=8.0"></script>
   <script src="/js/growthUI.js?v=8.5"></script>
   <script src="/js/audio.js?v=5.5"></script>
@@ -899,6 +947,7 @@
   <script src="/js/friendsUI.js?v=5.5"></script>
   <script src="/js/cardArenaUI.js?v=8.5.1"></script>
   <script src="/js/videoChatUI.js?v=6.5"></script>
-  <script src="/js/app.js?v=8.5"></script>
+  <script src="/js/chatCallUI.js?v=8.6"></script>
+  <script src="/js/app.js?v=8.6"></script>
 </body>
 </html>

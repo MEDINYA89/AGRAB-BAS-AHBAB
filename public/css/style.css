@@ -5010,3 +5010,184 @@ html[dir="ltr"] .report-reason-btn {
 .victory-share-inline-btn:hover {
   filter: brightness(1.1);
 }
+
+/* =========================================================================
+   v8.6: IN-CHAT 1-ON-1 VOICE & VIDEO CALLS (WebRTC P2P)
+   ========================================================================= */
+.ctrl-call-voice {
+  background: rgba(16, 185, 129, 0.2) !important;
+  border-color: rgba(52, 211, 153, 0.52) !important;
+  color: #a7f3d0 !important;
+}
+.ctrl-call-voice:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.34) !important;
+  color: #ffffff !important;
+}
+.ctrl-call-video {
+  background: rgba(244, 63, 94, 0.2) !important;
+  border-color: rgba(251, 113, 133, 0.52) !important;
+  color: #fecdd3 !important;
+}
+.ctrl-call-video:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.34) !important;
+  color: #ffffff !important;
+}
+.ctrl-call-voice.is-in-call,
+.ctrl-call-video.is-in-call {
+  background: linear-gradient(120deg, #dc2626, #f43f5e) !important;
+  border-color: rgba(255, 255, 255, 0.45) !important;
+  color: #ffffff !important;
+  animation: match-pulse 1.3s ease-in-out infinite;
+}
+
+.chat-call-incoming {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(110deg, rgba(16, 185, 129, 0.24), rgba(56, 189, 248, 0.22));
+  border-bottom: 1px solid rgba(52, 211, 153, 0.45);
+  animation: match-pulse 1.6s ease-in-out infinite;
+}
+.call-incoming-text {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #ffffff;
+}
+.call-incoming-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-call-stage {
+  padding: 10px 14px 12px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(30, 27, 75, 0.88));
+  border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-call-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-call-status {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #e0f2fe;
+}
+.chat-call-timer {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.chat-call-audio-wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 0 4px;
+}
+.audio-pulse-ring {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(56, 189, 248, 0.3));
+  border: 1.5px solid rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 22px rgba(16, 185, 129, 0.45);
+  animation: match-pulse 1.5s ease-in-out infinite;
+}
+.audio-bars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+}
+.audio-bars span {
+  width: 4px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #38bdf8, #34d399);
+  animation: call-wave-bar 1.1s ease-in-out infinite alternate;
+}
+.audio-bars span:nth-child(1) { height: 10px; animation-delay: 0s; }
+.audio-bars span:nth-child(2) { height: 22px; animation-delay: 0.18s; }
+.audio-bars span:nth-child(3) { height: 28px; animation-delay: 0.32s; }
+.audio-bars span:nth-child(4) { height: 18px; animation-delay: 0.48s; }
+.audio-bars span:nth-child(5) { height: 12px; animation-delay: 0.62s; }
+@keyframes call-wave-bar {
+  0% { transform: scaleY(0.42); opacity: 0.65; }
+  100% { transform: scaleY(1.1); opacity: 1; }
+}
+
+.chat-call-video-wrap {
+  position: relative;
+  width: 100%;
+  height: clamp(190px, 32dvh, 290px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #020617;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.chat-call-remote-vid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 0.25s ease;
+}
+.chat-call-remote-vid.is-blurred {
+  filter: blur(26px) brightness(0.75);
+}
+.chat-call-local-vid {
+  position: absolute;
+  bottom: 10px;
+  inset-inline-end: 10px;
+  width: 96px;
+  height: 128px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1.5px solid rgba(56, 189, 248, 0.75);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+  z-index: 4;
+  background: #0f172a;
+}
+.chat-call-blur-overlay {
+  z-index: 3;
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+}
+
+.chat-call-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.vid-ctrl-btn.is-hangup {
+  background: linear-gradient(135deg, #dc2626, #e11d48) !important;
+  border-color: rgba(254, 205, 211, 0.5) !important;
+  color: #ffffff !important;
+  font-weight: 900 !important;
+}
+.vid-ctrl-btn.is-active-off {
+  background: rgba(244, 63, 94, 0.26) !important;
+  border-color: rgba(251, 113, 133, 0.6) !important;
+  color: #fecdd3 !important;
+}

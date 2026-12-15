@@ -363,8 +363,17 @@
       })
     : null;
 
+  const chatCallCtrl = window.createChatCallController
+    ? window.createChatCallController({
+        getSocket: () => socket,
+        showToast,
+        appendSystemMessage: (msg) => addSystemMessage(msg)
+      })
+    : null;
+
   function applyPlatformBanOverlay(info = {}) {
     try {
+      if (chatCallCtrl) chatCallCtrl.resetCall(false);
       if (videoChatCtrl && videoChatCtrl.isInVideo()) videoChatCtrl.leaveVideoSession(true);
       if (cardArenaCtrl && cardArenaCtrl.isInArena()) cardArenaCtrl.leaveArenaToHome(true);
     } catch {
@@ -430,6 +439,7 @@
     dom.sendBtn.disabled = !active;
     dom.reportBtn.disabled = !active;
     if (friendsCtrl) friendsCtrl.updateKeepInTouchButton(active);
+    if (chatCallCtrl) chatCallCtrl.setMatched(active);
 
     const mediaEnabled = active && state.mediaSharingEnabled;
     if (dom.chatEmojiBtn) dom.chatEmojiBtn.disabled = !active;
@@ -700,6 +710,7 @@
     if (friendsCtrl) friendsCtrl.wireSocketEvents(socket);
     if (cardArenaCtrl) cardArenaCtrl.wireSocketEvents(socket);
     if (videoChatCtrl) videoChatCtrl.wireSocketEvents(socket);
+    if (chatCallCtrl) chatCallCtrl.wireSocketEvents(socket);
 
     let refreshingToken = false;
     socket.on('connect_error', async (err) => {

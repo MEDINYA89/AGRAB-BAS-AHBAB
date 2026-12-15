@@ -1102,6 +1102,7 @@ function createAppServer() {
     const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
     if (partnerSocket) {
       partnerSocket.leave(roomInfo.roomId);
+      partnerSocket.emit('chat_call_ended', { reason: 'partner_left' });
       if (notifyPartner) {
         partnerSocket.emit('partner_disconnected', {
           reason: reasonText || 'غادر الطرف الآخر المحادثة.'
@@ -1293,6 +1294,80 @@ function createAppServer() {
       if (!res.ok) return done(res);
       finalizeAndNotifyLink(res);
       return done({ ok: true, status: res.status });
+    });
+
+    // مكالمات الصوت والفيديو المباشرة (WebRTC P2P مجانية 100%) داخل الدردشة الثنائية العشوائية
+    socket.on('chat_call_request', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      if (analytics.settings.maintenanceMode) {
+        return done({ ok: false, errorEn: 'Platform under maintenance.', errorAr: analytics.settings.maintenanceMessage });
+      }
+      const kind = payload && payload.kind === 'video' ? 'video' : 'audio';
+      if (kind === 'video' && analytics.settings.videoChatEnabled === false) {
+        return done({ ok: false, errorEn: 'Video calls are temporarily paused by admin.', errorAr: 'مكالمات الفيديو متوقفة مؤقتاً من قِبل الإدارة.' });
+      }
+      const ban = rateLimiter.isBanned(socket.data.ipHash);
+      if (ban.banned) {
+        return done({ ok: false, errorEn: 'Session restricted.', errorAr: 'جلستك مقيدة مؤقتاً.' });
+      }
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) {
+        return done({ ok: false, errorEn: 'Not in an active chat.', errorAr: 'لست في محادثة نشطة حالياً.' });
+      }
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (!partnerSocket || !partnerSocket.connected) {
+        return done({ ok: false, errorEn: 'Partner disconnected.', errorAr: 'غادر الطرف الآخر.' });
+      }
+      touchRoomActivity(roomInfo.roomId);
+      partnerSocket.emit('chat_call_incoming', { kind });
+      return done({ ok: true, kind });
+    });
+
+    socket.on('chat_call_accept', (payload = {}, ack) => {
+      const done = typeof ack === 'function' ? ack : () => {};
+      const kind = payload && payload.kind === 'video' ? 'video' : 'audio';
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) {
+        return done({ ok: false, errorEn: 'Not in an active chat.', errorAr: 'لست في محادثة نشطة حالياً.' });
+      }
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (!partnerSocket || !partnerSocket.connected) {
+        return done({ ok: false, errorEn: 'Partner disconnected.', errorAr: 'غادر الطرف الآخر.' });
+      }
+      touchRoomActivity(roomInfo.roomId);
+      partnerSocket.emit('chat_call_accepted', { kind });
+      return done({ ok: true, kind });
+    });
+
+    socket.on('chat_call_decline', () => {
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (partnerSocket && partnerSocket.connected) {
+        partnerSocket.emit('chat_call_declined');
+      }
+    });
+
+    socket.on('chat_call_signal', (payload = {}) => {
+      if (!payload || !payload.data || typeof payload.data !== 'object') return;
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+      const serialized = JSON.stringify(payload.data);
+      if (serialized.length > 24576) return;
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (partnerSocket && partnerSocket.connected) {
+        touchRoomActivity(roomInfo.roomId);
+        partnerSocket.emit('chat_call_signal', { data: payload.data });
+      }
+    });
+
+    socket.on('chat_call_end', () => {
+      const roomInfo = matchmaker.getRoomInfo(socket.id);
+      if (!roomInfo) return;
+      const partnerSocket = io.sockets.sockets.get(roomInfo.partnerSocketId);
+      if (partnerSocket && partnerSocket.connected) {
+        partnerSocket.emit('chat_call_ended', { reason: 'hangup' });
+      }
     });
 
     // المراسلة الخاصة المباشرة بين الأصدقاء المتوافقين فقط
