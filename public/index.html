@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=8.2" />
+  <link rel="stylesheet" href="/css/style.css?v=8.3" />
 </head>
 <body>
   <canvas id="heroParticlesCanvas" class="hero-particles-canvas" aria-hidden="true"></canvas>
@@ -86,7 +86,18 @@
           </span>
         </div>
         <div class="v82-brand-lockup">
-          <img src="/assets/logo-icon.png" alt="Aghrab Global" class="v82-frameless-emblem" draggable="false" />
+          <svg class="v83-svg-emblem" viewBox="0 0 64 42" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <linearGradient id="aghrabNeonGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="50%" stop-color="#a855f7" />
+                <stop offset="100%" stop-color="#f43f5e" />
+              </linearGradient>
+            </defs>
+            <path d="M19 9C11.8 9 6 14.4 6 21C6 25.1 8.2 28.7 11.6 30.8L9.5 36.5L16.2 32.7C17.1 32.9 18 33 19 33C25.5 33 29.3 26.8 32 21C34.7 15.2 38.5 9 45 9C52.2 9 58 14.4 58 21C58 25.1 55.8 28.7 52.4 30.8L54.5 36.5L47.8 32.7C46.9 32.9 46 33 45 33C38.5 33 34.7 26.8 32 21C29.3 15.2 25.5 9 19 9Z" stroke="url(#aghrabNeonGrad)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="18.5" cy="21" r="2.2" fill="#38bdf8" />
+            <circle cx="45.5" cy="21" r="2.2" fill="#fb7185" />
+          </svg>
           <h1 id="heroHeadline" class="hero-shimmer-title v8-mega-title" data-i18n="heroHeadline">Meet Strangers Worldwide.. Instantly! ✨</h1>
         </div>
         <div class="hero-proof-pills">
@@ -118,17 +129,6 @@
 
       <div id="turnstileContainer" class="turnstile-box hidden"></div>
 
-      <div class="v7-hero-cta-wrap">
-        <button id="startChatBtn" type="button" class="hero-primary-cta v8-blazing-cta">
-          <span class="hero-cta-ico v8-cta-flame">🔥</span>
-          <span class="hero-cta-copy">
-            <strong data-i18n="startRandomTitle">Start Instant Chat Now</strong>
-            <span data-i18n="startRandomSub">Match 1-on-1 worldwide in 1 click • Chess, Cards &amp; 7 built-in games</span>
-          </span>
-          <span class="hero-cta-arrow v8-cta-go" aria-hidden="true">⚡</span>
-        </button>
-      </div>
-
       <div class="v8-marquee-wrap">
         <div class="v8-marquee-track">
           <span data-i18n="heroMarquee">🔥 Instant Random Chat  •  📹 Live P2P Video (+18)  •  🃏 4-Player Shadda (Latsh • Pinakol • Basra)  •  ✨ Animated GIFs &amp; Neon Fonts  •  🤝 Mutual Friends Forever  •  🌍 150+ Verified Countries</span>
@@ -136,13 +136,22 @@
         </div>
       </div>
 
-      <div class="v7-secondary-grid">
+      <div class="v7-secondary-grid v83-quad-grid">
+        <button id="startChatBtn" type="button" class="action-tile v7-card v7-card-random v83-featured-card">
+          <span class="tile-badge tile-badge-hot" data-i18n="randomPopularBadge">🔥 Most Popular</span>
+          <span class="tile-icon v83-hot-icon">🔥</span>
+          <strong class="tile-title" data-i18n="randomCardTitle">Random 1-on-1 Chat</strong>
+          <span class="tile-sub" data-i18n="randomCardSub">Instant worldwide match • 7 built-in games</span>
+          <span class="card-cta-pill card-cta-hot" data-i18n="enterHereCta">⚡ Enter Here</span>
+        </button>
+
         <button id="startVideoChatBtn" type="button" class="action-tile v7-card v7-card-video">
           <span class="tile-age-pill">🔞 18+</span>
           <span class="tile-badge tile-badge-live"><span class="live-dot-sm" aria-hidden="true"></span><span data-i18n="videoLivePill">Live:</span> <b id="landingVideoCount">0</b></span>
           <span class="tile-icon">📹</span>
           <strong class="tile-title" data-i18n="videoChatTitle">Live Video Chat</strong>
           <span class="tile-sub" data-i18n="videoChatSub">P2P camera chat with blur shield</span>
+          <span class="card-cta-pill card-cta-video" data-i18n="enterVideoCta">Click to Enter 📹</span>
         </button>
 
         <button id="openCardLobbyBtn" type="button" class="action-tile v7-card v7-card-shadda">
@@ -150,6 +159,7 @@
           <span class="tile-icon">🃏</span>
           <strong class="tile-title" data-i18n="cardArenaTitle">Shadda</strong>
           <span class="tile-sub" data-i18n="cardArenaSub">4-Player &amp; 2-Player • Latsh • Pinakol • Basra + Invite Link</span>
+          <span class="card-cta-pill card-cta-shadda" data-i18n="playShaddaCta">Play Now 🃏</span>
         </button>
 
         <div class="v7-lounge-col">
@@ -158,6 +168,7 @@
             <span class="tile-icon">🌍</span>
             <strong class="tile-title" data-i18n="loungesTitle">Active Public Lounge</strong>
             <span class="tile-sub" data-i18n="loungesSub">Jump straight into the live group chat (+ switch country inside)</span>
+            <span class="card-cta-pill card-cta-lounge" data-i18n="enterLoungeCta">Enter Lounge 🌍</span>
           </button>
           <button id="openDiwaniyaModalBtn" type="button" class="v7-country-lounge-link" data-i18n="chooseCountryLoungeLink">
             🌐 Choose Specific Country
@@ -793,7 +804,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/js/i18n.js?v=8.0"></script>
+  <script src="/js/i18n.js?v=8.3"></script>
   <script src="/js/heroFx.js?v=8.0"></script>
   <script src="/js/audio.js?v=5.5"></script>
   <script src="/js/gamesUI.js?v=5.5"></script>
